@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from epy_reports.epy_studio_connect import StudioManifest
-from epy_reports.epy_studio_connect._manifest import MANIFEST, manifest
+from epy_reports.epy_suite_connect import StudioManifest
+from epy_reports.epy_suite_connect._studio._manifest import MANIFEST, manifest
 
 
 def test_the_shipped_manifest() -> None:
