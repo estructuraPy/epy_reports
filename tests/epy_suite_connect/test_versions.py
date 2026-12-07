@@ -2,8 +2,15 @@
 
 from pathlib import Path
 
-from epy_reports.epy_studio_connect import content, diff, restore, version_diff, versions
 from epy_kepygit import KepyGit
+
+from epy_reports.epy_suite_connect import (
+    content,
+    diff,
+    restore,
+    version_diff,
+    versions,
+)
 
 
 def test_versions_content_diff_and_restore(tmp_path: Path) -> None:
