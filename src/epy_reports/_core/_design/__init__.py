@@ -212,7 +212,31 @@ def design_css(theme: Theme, *, scope: str = "") -> str:
 }}
 {s}.disclosure > :first-child {{ margin-top: 0; }}
 {s}.disclosure > :last-child {{ margin-bottom: 0; }}
+
+/* figures, tables, equations: never overflow the text column (2026-12-09) */
+{s}img {{ max-width: 100%; height: auto; }}
+{s}figure {{
+  max-width: 100%; margin: 0.6em 0 0.9em;
+  break-inside: avoid; page-break-inside: avoid;
+}}
+{s}figure img {{ max-width: 100%; height: auto; }}
+{s}figure figcaption {{ font-size: 0.9em; color: {fg}; opacity: 0.85; }}
+{s}.figure-group {{
+  display: grid; gap: 0.55em 0.8em; align-items: start; width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  break-inside: avoid; page-break-inside: avoid;
+}}
+{s}.figure-group > figure, {s}.figure-group > p {{ margin: 0; min-width: 0; }}
+{s}.figure-group .subcaption, {s}figure .subcaption {{
+  display: block; font-size: 0.85em; opacity: 0.85; margin-top: 0.25em;
+}}
+{s}table {{ max-width: 100%; }}
+{s}.table-wrap {{ max-width: 100%; overflow-x: auto; }}
+{s}pre, {s}code {{ max-width: 100%; overflow-x: auto; }}
+{s}.math, {s}.katex, {s}.katex-display {{ max-width: 100%; overflow-x: auto; }}
+{s}.katex-display {{ display: block; }}
 """
+
 
 
 # --- authoring skeletons --------------------------------------------------
