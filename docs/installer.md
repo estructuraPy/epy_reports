@@ -18,7 +18,7 @@ Both install the application and register it for `.md`, `.markdown`, and `.qmd` 
 ### Common
 ```
 pip install pillow          # required for icon generation
-python src/epy_reports/_core/_packaging/make_icon/__init__.py   # generates assets_build/epy_reports.ico + .png
+python packaging_tools/make_icon.py   # generates assets_build/epy_reports.ico + .png
 ```
 
 ### Windows
@@ -38,11 +38,11 @@ python src/epy_reports/_core/_packaging/make_icon/__init__.py   # generates asse
 ### 1. Generate icons (required before any build)
 
 ```bash
-python src/epy_reports/_core/_packaging/make_icon/__init__.py
+python packaging_tools/make_icon.py
 ```
 
-Produces `src/epy_reports/_core/_packaging/assets_build/epy_reports.ico` (16/32/48/256 px)
-and `src/epy_reports/_core/_packaging/assets_build/epy_reports.png` (256 x 256).
+Produces `packaging_tools/assets_build/epy_reports.ico` (16/32/48/256 px)
+and `packaging_tools/assets_build/epy_reports.png` (256 x 256).
 
 ---
 
@@ -71,13 +71,13 @@ https://jrsoftware.org/isdl.php
 #### Step 3 — Compile the installer
 
 ```cmd
-"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" src\epy_reports\_core\_packaging\windows\epy_reports.iss
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" packaging_tools\epy_reports.iss
 ```
 
 or if system-wide:
 
 ```cmd
-"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" src\epy_reports\_core\_packaging\windows\epy_reports.iss
+"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" packaging_tools\epy_reports.iss
 ```
 
 Output: `dist/epy_reports-setup-0.4.1.exe`
@@ -116,7 +116,7 @@ launches `ms-settings:defaultapps` as a convenience shortcut.
 ### 3. Ubuntu .deb
 
 ```bash
-python src/epy_reports/_core/_packaging/linux/build_deb.py
+python packaging_tools/build_deb.py
 ```
 
 Output: `dist/epy-reports_0.4.1_all.deb`
@@ -138,7 +138,7 @@ the system has an interactive `postinst`.
 
 | Path | Content |
 |------|---------|
-| `/usr/bin/epy-reports` | Shell launcher (exec python3 → epy_reports.app:main) |
+| `/usr/bin/epy-reports` | Shell launcher (exec python3 → epy_reports._design._ui.app:main) |
 | `/usr/lib/epy-reports/epy_reports/` | epy_reports Python package |
 | `/usr/lib/epy-reports/pypandoc/` | pypandoc pure-Python files |
 | `/usr/share/applications/epy_reports.desktop` | Desktop entry (MimeType registered) |

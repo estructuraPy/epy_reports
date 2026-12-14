@@ -5,7 +5,7 @@ from pathlib import Path as _Path
 import pypandoc
 
 _ICON = str(
-    _Path("src/epy_reports/_core/_packaging/assets_build/epy_reports.ico")
+    _Path("packaging_tools/assets_build/epy_reports.ico")
 )
 from PyInstaller.utils.hooks import (
     collect_data_files,
@@ -17,9 +17,9 @@ datas = []
 datas += collect_data_files("pypandoc", include_py_files=False)
 # epy_reports is built from src/ via pathex (it may not be pip-installed), so
 # collect_data_files cannot resolve it reliably — bundle the assets tree
-# explicitly. Keeping the epy_reports/_config/_assets/... layout preserves
+# explicitly. Keeping the epy_reports/_config/<folder>/... layout preserves
 # importlib.resources lookups at runtime.
-_ASSETS = _Path("src/epy_reports/_config/_assets")
+_ASSETS = _Path("src/epy_reports/_config")
 datas += [
     (str(p), str(_Path("epy_reports") / p.relative_to("src/epy_reports").parent))
     for p in _ASSETS.rglob("*")
@@ -39,17 +39,14 @@ binaries.append((_pandoc, "pypandoc/files"))
 
 hiddenimports = []
 hiddenimports += collect_submodules("pypandoc")
-# importlib.resources.files("epy_reports._config._assets.themes") imports
+# importlib.resources.files("epy_reports._config._layouts") imports
 # these packages dynamically; PyInstaller cannot detect that statically.
 hiddenimports += [
-    "epy_reports._config._assets",
-    "epy_reports._config._assets.branding",
-    "epy_reports._config._assets.themes",
-    "epy_reports._config._assets.reference_docx",
-    "epy_reports._config._assets.mathjax",
-    "epy_reports._config._assets.csl",
-    "epy_reports._config._assets.mermaid",
-    "epy_reports._config._assets.nomnoml",
+    "epy_reports._config._citations",
+    "epy_reports._config._layouts",
+    "epy_reports._config._media",
+    "epy_reports._config._templates",
+    "epy_reports._config._vendor",
     # Lazy-imported inside _pdf_footer.add_watermark for the grayscale
     # watermark; PyInstaller may miss the in-function import.
     "PIL",
@@ -57,7 +54,7 @@ hiddenimports += [
 ]
 
 a = Analysis(
-    ["src/epy_reports/__main__.py"],
+    ["src/epy_reports/_design/_ui/app.py"],
     pathex=["src"],
     binaries=binaries,
     datas=datas,

@@ -94,8 +94,8 @@ MANIFEST = StudioManifest(
     component="reports",
     register="default",
     document_types=("md", "markdown", "qmd",),
-    icon="_core/_packaging/assets_build/epy_reports.ico",
-    entry_point="epy_reports.app",
+    icon="_config/_media/epy_reports.ico",
+    entry_point="epy_reports._design._ui.app",
 )
 """ePy Reports's identity as ePy Studio's selector sees it."""
 

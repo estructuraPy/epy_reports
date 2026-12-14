@@ -9,6 +9,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -61,49 +63,225 @@ def collect_targets(root: Path) -> list[Path]:
     return targets
 
 
-def audit_tests_layout(lib_root: Path) -> list[str]:
-    """Audit tests/ against the canonical mirror-of-src layout (EPY_SUITE_RULES.md Sec.9).
+PACKAGE = "epy_reports"
+API_MODULE = "report.py"
+PURPOSE_FOLDER = "_design"
+REQUIRED_FOLDERS = frozenset({"_config", "_core", PURPOSE_FOLDER, "epy_suite_connect"})
+ROOT_FILES = frozenset({"__init__.py", "py.typed", API_MODULE})
+PACKAGING_DIR = ("epy_suite_connect", "_packaging")  # suite tooling, outside the mirror
+# Test files that mirror something that is not a module under src/.
+NON_MODULE_TESTS = {
+    "test_housekeeper.py": "housekeeper.py at the repository root",
+    "test_dead_imports.py": "every module of the package (import-graph census)",
+    "test_i18n_coverage.py": "the translation catalogs against every user-facing string",
+    "test_pdf_stamp_call_sites.py": "the PDF export call sites across the package",
+    "test_packaging_tools.py": "the packaging_tools/ folder at the repository root",
+}
 
-    Allowed directories at tests/ root = {every top-level dir name actually
-    present under src/<pkg>/} UNION {"_benchmarks"} -- derived DYNAMICALLY from
-    src/ so the same rule works for every domain folder name (_design,
-    _analysis, ...) without hardcoding one. Loose test_*.py files at tests/
-    root are package-surface tests and are always allowed, same as
-    conftest.py and __init__.py. Returns a list of violation strings (empty
-    = compliant).
-    """
-    pkg = _find_pkg_dir(lib_root)
-    if pkg is None:
-        return []
-    tests_root = lib_root / "tests"
-    if not tests_root.is_dir():
-        return []
+# Suite-wide layout DNA (SPEC_estructura_estandar_2026-12-14.md): level 0 is
+# src/<pkg>/, level 1 the four folders above, level 2 the themed folders in
+# them, and nothing deeper. A level-1 folder is flat OR foldered, never mixed.
 
-    allowed_dirs = {"_benchmarks"}
-    for child in pkg.iterdir():
-        if child.is_dir() and child.name != "__pycache__":
-            allowed_dirs.add(child.name)
 
+def _level1_dirs(root: Path) -> list[Path]:
+    """Return the sub-directories of ``root`` except caches."""
+    return sorted(
+        p for p in root.iterdir() if p.is_dir() and p.name not in {"__pycache__", ".pytest_cache"}
+    )
+
+
+def audit_structure(lib_root: Path) -> list[str]:
+    """Check the package root, the four folders and ``_config``."""
+    pkg = lib_root / "src" / PACKAGE
+    if not pkg.is_dir():
+        return [f"src/{PACKAGE}/ not found under {lib_root} -- cannot audit structure."]
     violations: list[str] = []
-    for child in sorted(tests_root.iterdir()):
-        if child.name in {"__pycache__", ".pytest_cache"}:
-            continue
-        if child.is_file():
-            continue
-        if child.is_dir() and child.name not in allowed_dirs:
-            violations.append(
-                f"tests/{child.name}/ has no matching src/{pkg.name}/{child.name}/ "
-                f"and is not the sanctioned tests/_benchmarks/ exception -- forbidden "
-                f"non-mirror folder (EPY_SUITE_RULES.md Sec.9)."
-            )
+    folders = {p.name for p in _level1_dirs(pkg)}
+    for missing in sorted(REQUIRED_FOLDERS - folders):
+        violations.append(f"missing required top-level subdir: src/{PACKAGE}/{missing}/")
+    for extra in sorted(folders - REQUIRED_FOLDERS):
+        violations.append(f"src/{PACKAGE}/{extra}/ is not one of the four standard folders")
+    for child in sorted(pkg.iterdir()):
+        if child.is_file() and child.name not in ROOT_FILES and child.suffix != ".pyc":
+            violations.append(f"loose file at the package root: src/{PACKAGE}/{child.name}")
+    for name in sorted(ROOT_FILES):
+        if not (pkg / name).is_file():
+            violations.append(f"package root lacks {name}")
+    for main in pkg.rglob("__main__.py"):
+        violations.append(f"{main.relative_to(pkg).as_posix()}: __main__.py is forbidden")
+    violations.extend(_audit_config(pkg / "_config"))
     return violations
 
 
-def report_tests_layout(violations: list[str]) -> None:
+def _audit_config(config: Path) -> list[str]:
+    """Check ``_config``: themed folders, ``.epyson`` ids and declared assets.
+
+    Only ``.epyson`` files whose stem is a declared ``*_id`` and the assets a
+    sibling ``.epyson`` lists under ``files`` may live there; the docstring-only
+    ``__init__.py`` files make the folders importable for
+    ``importlib.resources``.
+    """
+    violations: list[str] = []
+    if not config.is_dir():
+        return violations
+    declared: dict[Path, set[str]] = {}
+    for path in sorted(config.rglob("*.epyson")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        files = data.get("files", [])
+        declared.setdefault(path.parent, set()).update(files)
+    for path in sorted(config.rglob("*")):
+        if "__pycache__" in path.parts or path.is_dir():
+            continue
+        rel = path.relative_to(config)
+        if path.name == "__init__.py":
+            if _defines_code(path):
+                violations.append(f"_config/{rel.as_posix()}: code does not belong in _config")
+            continue
+        if len(rel.parts) != 2:
+            violations.append(f"_config/{rel.as_posix()}: must sit in a themed level-2 folder")
+            continue
+        if path.suffix == ".py":
+            violations.append(f"_config/{rel.as_posix()}: code does not belong in _config")
+            continue
+        if path.suffix != ".epyson":
+            if path.name not in declared.get(path.parent, set()):
+                violations.append(f"_config/{rel.as_posix()}: asset not declared by an .epyson")
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        ids = [v for k, v in data.items() if k.endswith("_id") and isinstance(v, str)]
+        if path.stem not in ids:
+            violations.append(f"_config/{rel.as_posix()}: stem is not a declared '*_id'")
+    return violations
+
+
+def audit_depth(root: Path, label: str) -> list[str]:
+    """Each level-1 folder is flat or foldered, and level 2 is the deepest."""
+    violations: list[str] = []
+    if not root.is_dir():
+        return violations
+    for level1 in _level1_dirs(root):
+        subs = _level1_dirs(level1)
+        loose = [
+            p
+            for p in level1.iterdir()
+            if p.is_file() and p.name not in {"__init__.py", "conftest.py"} and p.suffix != ".pyc"
+        ]
+        if subs and loose:
+            violations.append(f"{label}/{level1.name}/: mixes loose files and subfolders")
+        for level2 in subs:
+            for deeper in level2.rglob("*"):
+                if deeper.is_dir() and "__pycache__" not in deeper.parts:
+                    violations.append(
+                        f"{label}/{deeper.relative_to(root).as_posix()}/: deeper than level 2"
+                    )
+    return violations
+
+
+def audit_tests_layout(lib_root: Path) -> list[str]:
+    """Audit tests/: mirror folders of the four standard ones, plus root-module tests."""
+    tests_root = lib_root / "tests"
+    if not tests_root.is_dir():
+        return []
+    violations: list[str] = []
+    for child in sorted(tests_root.iterdir()):
+        if child.name in {"__pycache__", ".pytest_cache"} or child.suffix in {".pyc", ".pyo"}:
+            continue
+        if child.is_dir():
+            if child.name not in REQUIRED_FOLDERS:
+                violations.append(
+                    f"tests/{child.name}/ has no matching src/{PACKAGE}/{child.name}/ -- "
+                    "forbidden non-mirror folder"
+                )
+        elif child.name in {"conftest.py", "__init__.py"} or child.name.startswith("_"):
+            continue  # fixtures and non-test helpers
+        elif child.name in NON_MODULE_TESTS:
+            continue
+        elif not pkg_root_test_ok(child.name, lib_root):
+            violations.append(f"tests/{child.name} mirrors no root module of src/{PACKAGE}/")
+    return violations
+
+
+def pkg_root_test_ok(test_name: str, lib_root: Path) -> bool:
+    """Whether ``tests/<test_name>`` mirrors a module at the package root."""
+    if test_name == "test_init.py":
+        return True
+    stem = test_name.removeprefix("test_").removesuffix(".py") if test_name.startswith("test_") else ""
+    return bool(stem) and (lib_root / "src" / PACKAGE / f"{stem}.py").is_file()
+
+
+def _defines_code(path: Path) -> bool:
+    """Whether a package ``__init__.py`` defines functions or classes of its own."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return any(isinstance(n, (ast.FunctionDef, ast.ClassDef)) for n in tree.body)
+
+
+def audit_faithful_mirror(lib_root: Path) -> list[str]:
+    """One test file per module, at the mirrored path, and no test file without a module.
+
+    ``src/<lib>/<a>/<b>/_mod.py`` is tested by ``tests/<a>/<b>/test_mod.py``; a
+    root module ``src/<lib>/x.py`` by ``tests/test_x.py``. A package
+    ``__init__.py`` that defines code mirrors ``test_<folder>.py`` in its folder.
+    """
+    pkg = lib_root / "src" / PACKAGE
+    tests = lib_root / "tests"
+    violations: list[str] = []
+    expected: set[Path] = set()
+    for module in sorted(pkg.rglob("*.py")):
+        if "__pycache__" in module.parts:
+            continue
+        rel = module.relative_to(pkg)
+        if rel.parts[:2] == PACKAGING_DIR:
+            continue
+        if module.name == "__init__.py":
+            if len(rel.parts) == 1:
+                want = tests / "test_init.py"
+            elif _defines_code(module):
+                want = tests / rel.parent / f"test_{rel.parent.name.lstrip('_')}.py"
+            else:
+                continue
+        else:
+            want = tests / rel.parent / f"test_{module.stem.lstrip('_')}.py"
+        expected.add(want)
+        if not want.is_file():
+            violations.append(
+                f"src/{PACKAGE}/{rel.as_posix()} lacks {want.relative_to(lib_root).as_posix()}"
+            )
+    if tests.is_dir():
+        for test in sorted(tests.rglob("test_*.py")):
+            if "__pycache__" in test.parts or test in expected:
+                continue
+            if test.parent == tests and test.name in NON_MODULE_TESTS:
+                continue
+            violations.append(f"{test.relative_to(lib_root).as_posix()} mirrors no module")
+    return violations
+
+
+def report_faithful_mirror(violations: list[str]) -> None:
+    """Print the faithful-mirror verdict."""
     if not violations:
-        print("\n  Tests layout: OK (mirrors src/<pkg>/ + sanctioned _benchmarks/ exception)")
+        print("\n  Faithful mirror: OK (one test file per module, no orphan test file)")
+        return
+    print(f"\n  FAITHFUL-MIRROR VIOLATIONS ({len(violations)} total):")
+    for v in violations:
+        print(f"    [!] {v}")
+
+
+def report_tests_layout(violations: list[str]) -> None:
+    """Print the tests-layout violations."""
+    if not violations:
+        print("\n  Tests layout: OK (mirrors the four standard folders)")
         return
     print(f"\n  TESTS-LAYOUT VIOLATIONS ({len(violations)} total):")
+    for v in violations:
+        print(f"    [!] {v}")
+
+
+def report_structure(violations: list[str]) -> None:
+    """Print the structure violations."""
+    if not violations:
+        print("\n  Structure: OK (standard library layout)")
+        return
+    print("\n  STRUCTURE VIOLATIONS (standard library layout):")
     for v in violations:
         print(f"    [!] {v}")
 
@@ -1311,14 +1489,33 @@ def main() -> None:
         else:
             print("\n  --quality requires src/epy_reports/epy_suite_connect/_packaging/quality_check.py")
 
-    # ── Structure audit (basic) ───────────────────────────────────────
+    # ── Structure audit (canonical layout DNA) ────────────────────────
     src_dir = LIB_ROOT / "src"
+    structure_violations: list[str] = []
     if not src_dir.is_dir():
         print("\n  WARNING: no src/ directory (library may not be built yet)")
+    else:
+        structure_violations = audit_structure(LIB_ROOT)
+        report_structure(structure_violations)
 
     # ── Tests layout audit (mirrors src/<pkg>/ + sanctioned _benchmarks/ exception) ──
     tests_layout_violations = audit_tests_layout(LIB_ROOT)
     report_tests_layout(tests_layout_violations)
+
+    # Depth: level-1 folders are flat or foldered, level 2 is the deepest (src and tests)
+    depth_violations = audit_depth(LIB_ROOT / "src" / PACKAGE, "src") + audit_depth(
+        LIB_ROOT / "tests", "tests"
+    )
+    if depth_violations:
+        print(f"\n  DEPTH VIOLATIONS ({len(depth_violations)} total):")
+        for v in depth_violations:
+            print(f"    [!] {v}")
+    else:
+        print("\n  Depth: OK (flat or foldered, two levels)")
+
+    # Faithful mirror: one test file per module at the mirrored path
+    faithful_violations = audit_faithful_mirror(LIB_ROOT)
+    report_faithful_mirror(faithful_violations)
 
     # Module-level tests-mirror audit (every real src module has a
     # mirroring test -- suite-wide DNA).
@@ -1375,7 +1572,12 @@ def main() -> None:
 
     if args.strict and (
         doc_ref_violations
-        or         module_mirror_violations or tutorials_layout_violations
+        or module_mirror_violations
+        or tutorials_layout_violations
+        or structure_violations
+        or depth_violations
+        or faithful_violations
+        or tests_layout_violations
         or skip_violations
         or shadowed_violations
         or connect_layout_violations

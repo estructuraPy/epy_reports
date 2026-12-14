@@ -62,17 +62,17 @@ try:
         extract_anchor_pages,
     )
 
-    from epy_reports._core import themes
-    from epy_reports._core._design import document_css
-    from epy_reports._core.renderer import (
+    from epy_reports._core._export import _themes as themes
+    from epy_reports._core._export._renderer import (
         inject_page_numbers,
         normalize_page_size,
         render_markdown,
     )
-    from epy_reports._core.snippets import (
+    from epy_reports._core._export._snippets import (
         parse_front_matter,
         parse_header_cells,
     )
+    from epy_reports._core._utils._design import document_css
 except ImportError:
     sys.path.insert(0, str(ROOT.parent.parent / "src"))
     from epy_export import (
@@ -83,17 +83,17 @@ except ImportError:
         extract_anchor_pages,
     )
 
-    from epy_reports._core import themes
-    from epy_reports._core._design import document_css
-    from epy_reports._core.renderer import (
+    from epy_reports._core._export import _themes as themes
+    from epy_reports._core._export._renderer import (
         inject_page_numbers,
         normalize_page_size,
         render_markdown,
     )
-    from epy_reports._core.snippets import (
+    from epy_reports._core._export._snippets import (
         parse_front_matter,
         parse_header_cells,
     )
+    from epy_reports._core._utils._design import document_css
 
 # PySide6 must be imported after epy_reports, not before: importing the
 # package pins the system ICU on Windows, and Qt resolves ICU at load

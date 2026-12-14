@@ -105,9 +105,7 @@ def _is_prose(text: str) -> bool:
 
 
 def _ui_files() -> list[Path]:
-    files = [PACKAGE / "app.py", PACKAGE / "launcher.py"]
-    files += sorted((PACKAGE / "_ui").glob("*.py"))
-    return [f for f in files if f.is_file()]
+    return sorted((PACKAGE / "_design" / "_ui").glob("*.py"))
 
 
 def _i18n_source() -> str:

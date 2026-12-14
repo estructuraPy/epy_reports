@@ -6,7 +6,7 @@ Run from the project root:
 
 This produces the PyInstaller onedir layout under ``dist/epy_reports/``,
 which is the staging folder packaged by the Windows installer
-(``src/epy_reports/_core/_packaging/windows/epy_reports.iss``) and the
+(``packaging_tools/epy_reports.iss``) and the
 Linux ``.deb`` builder.
 It is an intermediate build artifact, not a distributable app — the
 shipped deliverables are the ``setup.exe`` and the ``.deb``.
@@ -136,10 +136,7 @@ def _purge_build_artifacts() -> None:
         shutil.rmtree(BUILD, ignore_errors=True)
 
 
-ISS = (
-    ROOT / "src" / APP_NAME / "_core" / "_packaging" / "windows"
-    / f"{APP_NAME}.iss"
-)
+ISS = ROOT / "packaging_tools" / f"{APP_NAME}.iss"
 
 
 def _package_version() -> str:
@@ -221,7 +218,7 @@ def main() -> int:
     print(f"\nDone. Installer input: {produced}")
     print(
         "Next: build the installer "
-        "(src/epy_reports/_core/_packaging/windows/epy_reports.iss)."
+        "(packaging_tools/epy_reports.iss)."
     )
     return 0
 

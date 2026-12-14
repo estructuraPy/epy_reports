@@ -1,0 +1,18 @@
+{
+  "catalog_id": "vendor_libraries",
+  "description": "Third-party JavaScript embedded in exported pages, with each library's licence and version.",
+  "files": [
+    "graphre.js",
+    "mermaid.LICENSE",
+    "mermaid.VERSION",
+    "mermaid.min.js",
+    "nomnoml.LICENSE",
+    "nomnoml.VERSION",
+    "nomnoml.js",
+    "paged.polyfill.min.js",
+    "plotly.LICENSE",
+    "plotly.VERSION",
+    "plotly.min.js",
+    "tex-svg-full.js"
+  ]
+}

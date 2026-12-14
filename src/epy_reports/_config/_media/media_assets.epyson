@@ -1,0 +1,30 @@
+{
+  "catalog_id": "media_assets",
+  "description": "Bundled images: application branding and the manual's screenshots.",
+  "files": [
+    "dlg_bib.png",
+    "dlg_bib_es.png",
+    "dlg_checklist.png",
+    "dlg_checklist_es.png",
+    "dlg_equation.png",
+    "dlg_equation_es.png",
+    "dlg_figure.png",
+    "dlg_figure_es.png",
+    "dlg_footnote.png",
+    "dlg_footnote_es.png",
+    "dlg_table.png",
+    "dlg_table_es.png",
+    "dlg_theme.png",
+    "dlg_theme_es.png",
+    "dlg_xref.png",
+    "dlg_xref_es.png",
+    "document_properties.png",
+    "document_properties_es.png",
+    "editor.png",
+    "editor_es.png",
+    "epy_reports.ico",
+    "epy_reports.png",
+    "estructurapy.png",
+    "imagotipo_anm.png"
+  ]
+}

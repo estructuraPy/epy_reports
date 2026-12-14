@@ -10,20 +10,21 @@ Single public API for the suite (mirrors ``epy_slides.SlideDeck`` /
     report.to_docx("report.docx")    # Word, with the theme reference doc
     report.to_pdf("report.pdf")      # paginated via Paged.js (needs PySide6)
 
-The GUI application is ``epy_reports.app:main``; the facade below is the
-importable, scriptable entry point and pulls in Qt only for ``to_pdf``.
+The GUI application is ``epy_reports._design._ui.app:main``; the facade
+below is the importable, scriptable entry point and pulls in Qt only for
+``to_pdf``.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from epy_reports._core._plotly import figure_to_markdown
+from epy_reports._core._export._plotly import figure_to_markdown
 
 if TYPE_CHECKING:
-    from epy_reports._core._design import document_css
-    from epy_reports._core.renderer import render_markdown
-    from epy_reports._core.themes import get as get_theme
+    from epy_reports._core._export._renderer import render_markdown
+    from epy_reports._core._export._themes import get as get_theme
+    from epy_reports._core._utils._design import document_css
 
 __version__ = "0.8.1"
 
@@ -48,7 +49,7 @@ from epy_export import pin_system_icu
 pin_system_icu()
 
 
-from epy_reports._core._report import Report  # noqa: E402
+from epy_reports.report import Report  # noqa: E402
 
 #: Rendering markdown as themed HTML is what other libraries need from
 #: epy_reports, and reaching it through _core.themes / _core._design /
@@ -68,21 +69,21 @@ def __getattr__(name: str) -> object:
     """Resolve the heavyweight rendering exports on first use."""
     if name in _LAZY:
         if name == "get_theme":
-            from epy_reports._core import themes
+            from epy_reports._core._export import _themes as themes
 
             return themes.get
         if name == "document_css":
-            from epy_reports._core._design import document_css
+            from epy_reports._core._utils._design import document_css
 
             return document_css
         if name == "renderer":
             # The module itself, so a sibling can patch its seams (the census
             # forbids reaching the private leaf directly). Lazy for the same
             # reason as render_markdown below: it pulls the Markdown stack in.
-            from epy_reports._core import renderer
+            from epy_reports._core._export import _renderer as renderer
 
             return renderer
-        from epy_reports._core.renderer import render_markdown
+        from epy_reports._core._export._renderer import render_markdown
 
         return render_markdown
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

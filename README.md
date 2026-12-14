@@ -35,8 +35,7 @@ pip install -e .
 ## Run
 
 ```bash
-epy_reports            # via gui-script entry point
-python -m epy_reports  # equivalent
+epy_reports            # gui-script entry point (epy_reports._design._ui.app:main)
 ```
 
 ## Build frozen .exe (Windows)
@@ -98,7 +97,7 @@ HTML (`Ctrl+Shift+P`) and DOCX (`Ctrl+Shift+D`) exports preserve the active them
 
 - **DOCX** — Pandoc is invoked with a `--reference-doc` argument pointing to a bundled
   Word template for the active theme (one `.docx` file per theme, stored under
-  `_config/_assets/reference_docx/`).  The reference template carries the theme's fonts and
+  `_config/_templates/`).  The reference template carries the theme's fonts and
   paragraph styles, so headings and body text match the on-screen layout.  If a
   template file is missing the export falls back to Pandoc's default styles.
 
@@ -106,23 +105,22 @@ HTML (`Ctrl+Shift+P`) and DOCX (`Ctrl+Shift+D`) exports preserve the active them
 
 ```
 src/epy_reports/
-├── __init__.py        ← __version__
-├── __main__.py        ← python -m entrypoint
-├── app.py             ← MarkdownWindow (main GUI)
-├── tab.py             ← MarkdownTab (per-file editor + preview)
-├── renderer.py        ← Pandoc bridge
-├── template.py        ← HTML/PDF templates
-├── themes.py          ← layout presets
-├── themes_base.py     ← theme model
-├── epyson.py          ← .epyson loader
-├── bib.py             ← BibTeX parsing
-├── snippets.py        ← editor snippets
-├── xref_dialog.py     ← cross-reference picker
-├── winreg_assoc.py    ← Windows shell association
-└── _config/
-    └── _assets/
-        ├── style.css
-        └── themes/*.epyson
+├── __init__.py          ← public API (re-exports report.py, render, theme helpers)
+├── report.py            ← Report (the single public API module)
+├── py.typed
+├── _config/             ← .epyson catalogs + declared assets
+│   ├── _citations/      ← CSL styles
+│   ├── _layouts/        ← layout themes (*.epyson)
+│   ├── _media/          ← branding and screenshots
+│   ├── _templates/      ← Word reference templates, style.css, demo documents
+│   └── _vendor/         ← bundled JS libraries
+├── _core/
+│   ├── _export/         ← renderer, templates, themes, bib, snippets, diagrams, PDF/DOCX export
+│   ├── _i18n/           ← translations
+│   ├── _loaders/        ← .epyson loader
+│   └── _utils/          ← design blocks, Windows file association
+├── _design/_ui/         ← Qt GUI (app.py is the gui-script entry point)
+└── epy_suite_connect/   ← adapters, studio registration, packaging tooling
 ```
 
 ## License

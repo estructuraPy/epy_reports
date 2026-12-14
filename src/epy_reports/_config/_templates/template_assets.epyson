@@ -1,0 +1,20 @@
+{
+  "catalog_id": "template_assets",
+  "description": "Word reference documents, the document stylesheet and the demo and welcome manuals.",
+  "files": [
+    "academic.docx",
+    "classic.docx",
+    "corporate.docx",
+    "creative.docx",
+    "demo.md",
+    "demo_es.md",
+    "handwritten.docx",
+    "minimal.docx",
+    "professional.docx",
+    "scientific.docx",
+    "style.css",
+    "technical.docx",
+    "welcome.md",
+    "welcome_es.md"
+  ]
+}

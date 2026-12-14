@@ -40,10 +40,10 @@ build = ["pyinstaller>=6.6", "python-docx>=1.1"]
 # distributed package (not on PyPI). It is detected at runtime when
 # installed; do NOT add it here — a public extra pointing at an
 # unregistered PyPI name is a dependency-confusion vector.
-dev = ["pytest>=8.0", "ruff>=0.11.0"]
+dev = ["pytest>=8.0", "ruff>=0.11.0", "tomli>=2.0; python_version < '3.11'"]
 
 [project.gui-scripts]
-epy_reports = "epy_reports.app:main"
+epy_reports = "epy_reports._design._ui.app:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -54,14 +54,10 @@ path = "src/epy_reports/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/epy_reports"]
-# _config/_assets/ is a sub-package (has __init__.py) so hatchling already
-# walks into it and bundles every asset alongside the .py files —
-# no force-include needed. Re-introducing one would double-add
-# `epy_reports/_config/_assets/__init__.py` and fail metadata generation.
-# _core/_packaging/ holds dev/build/release tooling (icon generator, .deb
-# assembler, Inno Setup script, build-time source images) that must never
-# ship inside the wheel — exclude it explicitly.
-exclude = ["src/epy_reports/_core/_packaging"]
+# Every _config/<theme>/ folder is a sub-package (has __init__.py), so hatchling
+# walks into it and bundles every asset alongside the .py files -- no
+# force-include needed. The installer and icon tooling lives in packaging_tools/
+# at the repository root, outside the package, so it never ships in the wheel.
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
@@ -102,17 +98,17 @@ convention = "google"
 # directory exists in any of the thirty-four repos: there is no generator,
 # each repo carries its own copy.)
 "housekeeper.py" = ["E501", "D103"]
-"test_*.py" = ["D"]
+"tests/**" = ["D"]  # tests carry no docstring convention; legacy test docstrings predate D2xx
 "build.py" = ["D"]
 "epy_reports.spec" = ["D", "F821", "E501"]
 # Data catalog: one symbol entry per line (label + Spanish tooltip);
 # wrapping the rows to 79 chars would hurt, not help, readability.
-"src/epy_reports/_core/latex_catalog/__init__.py" = ["E501"]
+"src/epy_reports/_core/_export/_latex_catalog.py" = ["E501"]
 # Embedded JavaScript reflow script lives in a triple-quoted string;
 # its lines are JS, not Python, and must stay verbatim.
-"src/epy_reports/_core/template/__init__.py" = ["E501"]
+"src/epy_reports/_core/_export/_template.py" = ["E501"]
 # Example scripts favor readability over library docstring/line rules.
 "examples/**/*.py" = ["D", "SIM105", "E501"]
 # Build/release tooling (installer + dev scripts) embeds shell heredocs,
 # long literal paths and sys.path bootstrap imports.
-"src/epy_reports/_core/_packaging/**/*.py" = ["D", "E402", "E501"]
+"packaging_tools/**/*.py" = ["D", "E402", "E501"]

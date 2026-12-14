@@ -4,6 +4,23 @@ All notable changes to `epy_reports` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **PDF export no longer crashes the process at exit (E2-23).** The
+  web view is destroyed synchronously and a library-created
+  `QApplication` is owned for the process lifetime.
+
+### Changed
+
+- Standard suite layout: `_config` is split into `_citations`, `_layouts`,
+  `_media`, `_templates`, `_vendor`; `_core` into `_export`, `_i18n`,
+  `_loaders`, `_utils`; the GUI lives in `_design/_ui`; the public API
+  module is `report.py`. `python -m epy_reports` is removed in favour of the
+  `epy_reports` gui-script entry point. Installer tooling moved out of the
+  package to `packaging_tools/`.
+
 ## [0.8.1] - 2026-12-09
 
 ### Fixed
