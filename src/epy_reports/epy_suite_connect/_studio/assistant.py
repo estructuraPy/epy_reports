@@ -7,7 +7,6 @@ builds the shared panel. This is the only door the interface uses.
 
 from __future__ import annotations
 
-import importlib.util
 from typing import Any
 
 __all__ = ["AssistantUnavailableError", "available", "create_panel"]
@@ -20,7 +19,9 @@ class AssistantUnavailableError(RuntimeError):
 def available() -> bool:
     """Return whether the shared assistant panel can be imported."""
     try:
-        return importlib.util.find_spec("epy_agent._ui.assistant") is not None
+        from epy_agent import panel_available  # noqa: PLC0415
+
+        return panel_available()
     except (ImportError, ValueError):
         return False
 
@@ -32,6 +33,6 @@ def create_panel(**kwargs: Any) -> Any:
             "epy_agent is not installed: the assistant needs its panel and "
             "provider layer."
         )
-    from epy_agent._ui.assistant import AssistantPanel  # noqa: PLC0415
+    from epy_agent import AssistantPanel  # noqa: PLC0415
 
     return AssistantPanel(**kwargs)
