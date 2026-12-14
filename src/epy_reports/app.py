@@ -9,6 +9,7 @@ import shutil
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from epy_export import ORGANIZATION, apply_chrome
 from PySide6.QtCore import QSettings, Qt, QTimer
@@ -42,6 +43,9 @@ from epy_reports._ui.tab import MarkdownTab
 from epy_reports.epy_suite_connect._adapters.docs_bridge import (
     epy_docs_available,
 )
+
+if TYPE_CHECKING:
+    from epy_export._ui.app_header import AppHeader
 
 APP_NAME = "epy_reports"
 
@@ -183,6 +187,8 @@ class MarkdownWindow(QMainWindow):
         guide_dock.setMinimumWidth(330)
         guide_dock.setWidget(self.guide)
         self.guide_dock = guide_dock
+        # The identity bar is installed by ``_run_gui`` after construction.
+        self.header: AppHeader | None = None
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, guide_dock)
         self.guide.collapse_requested.connect(guide_dock.hide)
 
@@ -823,7 +829,7 @@ class MarkdownWindow(QMainWindow):
         """Persist the chosen UI language and relabel the UI live."""
         self._settings.setValue("language", code)
         i18n.set_language(code)
-        header = getattr(self, "header", None)
+        header = self.header
         if header is not None:
             header.set_language(code)
             header.set_texts(
