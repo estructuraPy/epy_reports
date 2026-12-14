@@ -66,6 +66,19 @@ def test_list_bundled_layout_files_excludes_non_layouts():
     assert "colors.epyson" not in files
     assert "translations.epyson" not in files
     assert "corporate.epyson" in files
+    assert files == [
+        f"{name}.epyson"
+        for name in (
+            "academic", "classic", "corporate", "creative", "handwritten",
+            "minimal", "professional", "scientific", "technical",
+        )
+    ]
+
+
+def test_the_retired_quotation_layout_is_refused_like_any_unknown_id():
+    """``quotation`` is not a layout any more: it is refused, not aliased."""
+    with pytest.raises(FileNotFoundError, match="quotation.epyson"):
+        _loader.read_asset_json("quotation.epyson")
 
 
 # ---------------------------------------------------------------------------

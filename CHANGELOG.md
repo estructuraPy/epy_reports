@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **The `quotation` layout is gone** (owner decision 2026-12-14: the retro
+  look is `classic`). `_config/_layouts/quotation.epyson` is deleted with no
+  alias; asking for it is refused like any unknown layout. Nine layouts
+  remain: academic, classic, corporate, creative, handwritten, minimal,
+  professional, scientific, technical.
+
 ### Fixed
 
 - **PDF export no longer crashes the process at exit (E2-23).** The
