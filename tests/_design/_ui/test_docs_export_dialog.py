@@ -51,7 +51,7 @@ def stub_bridge():
 
 def test_dialog_populates_combos(qapp, stub_bridge):
     """Both combos list the vocabulary the family publishes."""
-    from epy_export import APPEARANCES, DOCUMENT_TYPES
+    from epy_export import DOCUMENT_TYPES, appearances
 
     dlg = DocsExportDialog(Path("doc.md"))
     layouts = [
@@ -62,7 +62,7 @@ def test_dialog_populates_combos(qapp, stub_bridge):
         dlg._combo_doctype.itemText(i)
         for i in range(dlg._combo_doctype.count())
     ]
-    assert layouts == list(APPEARANCES)
+    assert layouts == list(appearances())
     assert kinds == list(DOCUMENT_TYPES)
 
 
@@ -192,7 +192,7 @@ def test_the_dialog_offers_the_family_vocabulary(
     qapp, tmp_path, engine_hidden, monkeypatch
 ):
     """Both combos are filled from the shared vocabulary."""
-    from epy_export import APPEARANCES, DOCUMENT_TYPES
+    from epy_export import DOCUMENT_TYPES, appearances
     from PySide6.QtWidgets import QComboBox
 
     monkeypatch.delenv("EPY_DOCS_PYTHON", raising=False)
@@ -203,7 +203,7 @@ def test_the_dialog_offers_the_family_vocabulary(
         tuple(box.itemText(index) for index in range(box.count()))
         for box in dialog.findChildren(QComboBox)
     }
-    assert tuple(APPEARANCES) in offered
+    assert tuple(appearances()) in offered
     assert tuple(DOCUMENT_TYPES) in offered
 
 

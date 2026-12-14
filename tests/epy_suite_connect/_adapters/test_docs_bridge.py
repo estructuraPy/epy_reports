@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from epy_export import APPEARANCES, DOCUMENT_TYPES, RenderOptions, backends
+from epy_export import DOCUMENT_TYPES, RenderOptions, appearances, backends
 
 from epy_reports.epy_suite_connect._adapters import docs_bridge
 
@@ -101,7 +101,7 @@ def test_the_layouts_are_listed_even_with_no_engine_at_all(
     # carry the SAME nine names: nothing in the values can tell where
     # they came from.
     monkeypatch.delenv(backends.ENV_DOCS_PYTHON, raising=False)
-    assert docs_bridge.list_layouts() == list(APPEARANCES)
+    assert docs_bridge.list_layouts() == list(appearances())
     assert docs_bridge.list_document_types() == list(DOCUMENT_TYPES)
 
 

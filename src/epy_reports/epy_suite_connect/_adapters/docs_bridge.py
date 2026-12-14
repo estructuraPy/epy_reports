@@ -39,10 +39,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from epy_export import (
-    APPEARANCES,
     DOCUMENT_TYPES,
     EngineUnavailableError,
     RenderOptions,
+    appearances,
     available,
     render,
 )
@@ -83,9 +83,9 @@ def list_layouts() -> list[str]:
     reason this export entry was unreachable.
 
     Returns:
-        The nine layout names, in the order the family publishes them.
+        The layout names, in the order epy_docs publishes them.
     """
-    return list(APPEARANCES)
+    return list(appearances())
 
 
 def list_document_types() -> list[str]:
