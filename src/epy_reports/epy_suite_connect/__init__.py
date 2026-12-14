@@ -10,7 +10,7 @@ hint it wants on launch.
 Studio reads nothing here at run time yet; ``apps.epyson`` remains the
 single source of the application list. This package is the contract every
 sibling now carries, so the knowledge stops living only in the launcher's
-catalog, and ``epy_studio_connect.manifest()`` is the one place an
+catalog, and ``epy_suite_connect.manifest()`` is the one place an
 application states its own Studio identity.
 
 Nothing here imports Qt: registration runs on a machine where nothing
