@@ -13,10 +13,61 @@ PySide6; the Qt import is deferred to call time.
 
 from __future__ import annotations
 
+import atexit
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from PySide6.QtCore import QObject
+    from PySide6.QtWidgets import QApplication
 
 _PAGE_SIZES = {"letter": "Letter", "a4": "A4", "legal": "Legal"}
+
+# The ``QApplication`` this module had to create (none existed). It is
+# owned here for the whole process and destroyed by ``_release_application``
+# at exit, while the interpreter is still healthy: a local variable would
+# drop it when the export returns, and Qt objects that outlive it would
+# then die against a destroyed application.
+_owned_app: QApplication | None = None
+
+
+def application() -> QApplication:
+    """Return the running ``QApplication``; create and own one if absent."""
+    global _owned_app
+    from PySide6.QtWidgets import QApplication  # noqa: PLC0415
+
+    existing = QApplication.instance()
+    if existing is not None:
+        return cast("QApplication", existing)
+    _owned_app = QApplication([])
+    atexit.register(_release_application)
+    return _owned_app
+
+
+def _release_application() -> None:
+    """Destroy the application this module created, before interpreter exit."""
+    global _owned_app
+    import shiboken6  # noqa: PLC0415
+
+    app, _owned_app = _owned_app, None
+    if app is not None and shiboken6.isValid(app):
+        app.processEvents()
+        shiboken6.delete(app)
+
+
+def release_view(view: QObject) -> None:
+    """Destroy ``view`` (and its page) now, not at some later loop turn.
+
+    ``deleteLater`` posts a ``DeferredDelete`` event, and outside a running
+    event loop ``processEvents`` never delivers it, so the web view would
+    outlive the application and crash the process at teardown. The event is
+    delivered explicitly instead.
+    """
+    from PySide6.QtCore import QCoreApplication, QEvent  # noqa: PLC0415
+
+    view.deleteLater()
+    QCoreApplication.sendPostedEvents(view, QEvent.Type.DeferredDelete)
 
 
 def render_report_pdf(
@@ -65,7 +116,6 @@ def render_report_pdf(
     )
     from PySide6.QtGui import QPageLayout, QPageSize  # noqa: PLC0415
     from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: PLC0415
-    from PySide6.QtWidgets import QApplication  # noqa: PLC0415
 
     from epy_reports._core.renderer import (  # noqa: PLC0415, E501
         append_annex_section,
@@ -91,7 +141,7 @@ def render_report_pdf(
     if annex_pdfs:
         source = append_annex_section(source, lang)
 
-    app = QApplication.instance() or QApplication([])
+    app = application()
     export_html = render_markdown(
         source, base_dir=base_dir, theme_css=theme_css,
         page_size=page_size, for_export=True,
@@ -190,8 +240,7 @@ def render_report_pdf(
             start_page = 2 if has_cover else 1
             segments = None
     finally:
-        view.deleteLater()
-        pump(20)
+        release_view(view)
         pass1.unlink(missing_ok=True)
 
     if not out_path.exists():

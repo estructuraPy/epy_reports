@@ -20,16 +20,26 @@ exercised faithfully rather than mocked away too.
 from __future__ import annotations
 
 import base64
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import epy_export
 import pytest
-from PySide6 import QtWebEngineWidgets
-from PySide6.QtCore import QTimer
+import shiboken6
+from PySide6 import QtWebEngineWidgets, QtWidgets
+from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QApplication
 from reportlab.pdfgen import canvas as _canvas
 
-from epy_reports._core._export_pdf import render_report_pdf
+import epy_reports
+from epy_reports._core import _export_pdf
+from epy_reports._core._export_pdf import (
+    application,
+    release_view,
+    render_report_pdf,
+)
 
 _app: QApplication | None = None
 
@@ -120,11 +130,19 @@ class _FakePage:
         self.pdfPrintingFinished.emit_later(path, ok)
 
 
-class _FakeWebView:
+class _FakeWebView(QObject):
     """Stands in for QWebEngineView: no real page load, WebEngine or
-    display -- just the signals/callbacks render_report_pdf polls for."""
+    display -- just the signals/callbacks render_report_pdf polls for.
+
+    A real ``QObject`` so ``deleteLater`` and the deferred-delete delivery
+    are the genuine Qt ones, not another fake.
+    """
+
+    created: list[_FakeWebView] = []
 
     def __init__(self, pages: int = 2, print_ok=True) -> None:
+        super().__init__()
+        type(self).created.append(self)
         self.loadFinished = _FakeSignal()
         self._page = _FakePage(pages, print_ok)
 
@@ -143,11 +161,9 @@ class _FakeWebView:
     def page(self):
         return self._page
 
-    def deleteLater(self):  # noqa: N802 - Qt API name
-        pass
-
 
 def _install_fake_webview(monkeypatch, **kwargs):
+    _FakeWebView.created.clear()
     monkeypatch.setattr(
         QtWebEngineWidgets, "QWebEngineView", lambda: _FakeWebView(**kwargs)
     )
@@ -402,3 +418,119 @@ def test_cover_and_annexes_are_joined(qapp, tmp_path, monkeypatch):
     # 2 body pages + 1 annex (appended before stamping) + 1 cover
     # (prepended after stamping) = 4.
     assert len(reader.pages) == 4
+
+
+# ---------------------------------------------------------------------------
+# Teardown (gap E2-23): the web view and the application are destroyed in
+# order, deterministically, so the process exits cleanly
+# ---------------------------------------------------------------------------
+
+
+def test_view_is_destroyed_before_the_export_returns(
+    qapp, tmp_path, monkeypatch
+):
+    """The deferred deletion is delivered, not left for a loop that never
+    runs: the C++ view is gone when ``render_report_pdf`` returns."""
+    _install_fake_webview(monkeypatch, pages=2)
+    render_report_pdf(
+        "# T\n\nBody.\n", tmp_path / "out.pdf",
+        base_dir=tmp_path, theme_css="",
+    )
+    assert len(_FakeWebView.created) == 1
+    assert not shiboken6.isValid(_FakeWebView.created[0])
+
+
+def test_release_view_delivers_the_deferred_delete(qapp):
+    view = QObject()
+    release_view(view)
+    assert not shiboken6.isValid(view)
+
+
+def test_application_returns_the_running_instance(qapp):
+    assert application() is qapp
+
+
+def test_application_creates_and_owns_one_when_none_runs(monkeypatch):
+    registered: list[object] = []
+    created: list[object] = []
+
+    class _NoApp:
+        @staticmethod
+        def instance():
+            return None
+
+        def __new__(cls, argv):
+            created.append(argv)
+            return object.__new__(cls)
+
+    monkeypatch.setattr(QtWidgets, "QApplication", _NoApp)
+    monkeypatch.setattr(_export_pdf, "_owned_app", None)
+    monkeypatch.setattr(_export_pdf.atexit, "register", registered.append)
+    app = application()
+    assert created == [[]]
+    assert _export_pdf._owned_app is app
+    assert registered == [_export_pdf._release_application]
+
+
+def test_release_application_destroys_the_owned_application(monkeypatch):
+    destroyed: list[object] = []
+
+    class _Owned:
+        processed = 0
+
+        def processEvents(self):  # noqa: N802 - Qt API name
+            type(self).processed += 1
+
+    owned = _Owned()
+    monkeypatch.setattr(_export_pdf, "_owned_app", owned)
+    monkeypatch.setattr(shiboken6, "isValid", lambda _o: True)
+    monkeypatch.setattr(shiboken6, "delete", destroyed.append)
+    _export_pdf._release_application()
+    assert destroyed == [owned]
+    assert _Owned.processed == 1
+    assert _export_pdf._owned_app is None
+
+
+@pytest.mark.parametrize("owned", [None, "gone"])
+def test_release_application_ignores_nothing_to_release(monkeypatch, owned):
+    """No owned application, or one already deleted elsewhere: no call."""
+    destroyed: list[object] = []
+    monkeypatch.setattr(_export_pdf, "_owned_app", owned)
+    monkeypatch.setattr(shiboken6, "isValid", lambda _o: False)
+    monkeypatch.setattr(shiboken6, "delete", destroyed.append)
+    _export_pdf._release_application()
+    assert destroyed == []
+
+
+_EXPORT_PROBE = (
+    "import sys\n"
+    "from pathlib import Path\n"
+    "import epy_reports\n"
+    "from epy_reports._core._export_pdf import render_report_pdf\n"
+    "out = Path(sys.argv[1])\n"
+    "render_report_pdf('# Hello\\n\\nBody.\\n', out, base_dir=None,\n"
+    "                  theme_css='')\n"
+    "assert out.is_file()\n"
+)
+
+
+def test_export_without_a_prior_application_exits_cleanly(tmp_path):
+    """Real WebEngine, no ``QApplication`` before the export: the process
+    must end with exit code 0, not the 0xC0000005 the undestroyed view
+    produced at interpreter teardown (gap E2-23)."""
+    env = dict(os.environ)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    package_src = str(Path(epy_reports.__file__).resolve().parents[1])
+    env["PYTHONPATH"] = os.pathsep.join(
+        p for p in (package_src, os.environ.get("PYTHONPATH", "")) if p
+    )
+    out = tmp_path / "probe.pdf"
+    proc = subprocess.run(
+        [sys.executable, "-X", "utf8", "-c", _EXPORT_PROBE, str(out)],
+        env=env, capture_output=True, text=True, timeout=240,
+    )
+    assert out.is_file(), proc.stderr[-2000:]
+    assert proc.returncode == 0, (
+        f"exit code {proc.returncode & 0xFFFFFFFF:#010x}\n"
+        f"{proc.stderr[-2000:]}"
+    )
