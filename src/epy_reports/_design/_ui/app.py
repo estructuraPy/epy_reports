@@ -47,7 +47,7 @@ from epy_reports.epy_suite_connect._adapters.docs_bridge import (
 )
 
 if TYPE_CHECKING:
-    from epy_export._ui.app_header import AppHeader
+    from epy_export.epy_suite_connect import AppHeader
 
 APP_NAME = "epy_reports"
 
@@ -169,7 +169,9 @@ class MarkdownWindow(QMainWindow):
         self.tabs.currentChanged.connect(self._on_current_changed)
         self.setCentralWidget(self.tabs)
 
-        from epy_export._ui.workflow_guide import WorkflowGuide
+        from epy_export.epy_suite_connect import (  # noqa: PLC0415
+            WorkflowGuide,
+        )
 
         self.guide = WorkflowGuide(
             _GUIDE_STEPS,
@@ -2279,6 +2281,7 @@ def _run_gui(files: list[str]) -> int:
     """Boot the Qt application and open ``files`` in tabs."""
     app = QApplication(sys.argv)
     from epy_export import apply_theme  # noqa: PLC0415
+    from epy_export.epy_suite_connect import install_header  # noqa: PLC0415
 
     apply_theme(app)
 
@@ -2288,11 +2291,11 @@ def _run_gui(files: list[str]) -> int:
         app.setWindowIcon(QIcon(logo_pix))
 
     window = MarkdownWindow()
-    from epy_export._ui.app_header import install_header  # noqa: PLC0415
 
     def _studio() -> None:
         try:
-            from epy_reports.epy_suite_connect import open_app  # noqa: PLC0415
+            from epy_export.epy_suite_connect import open_app  # noqa: PLC0415
+
             open_app("epy_studio")
         except Exception:  # noqa: BLE001 - the door is optional
             pass

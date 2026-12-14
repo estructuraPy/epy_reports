@@ -19,14 +19,6 @@ needs a display, before any toolkit loads.
 
 from __future__ import annotations
 
-from epy_reports.epy_suite_connect._studio._connect import (
-    Handoff,
-    StudioConnectError,
-    available,
-    command,
-    handoff,
-    open_app,
-)
 from epy_reports.epy_suite_connect._studio._manifest import (
     StudioManifest,
     manifest,
@@ -43,15 +35,9 @@ __all__ = [
     "diff",
     "restore",
     "versions",
-    "Handoff",
-    "StudioConnectError",
     "StudioManifest",
-    "available",
-    "command",
-    "handoff",
     "launch_hint",
     "manifest",
-    "open_app",
     "register",
     "unregister",
 ]

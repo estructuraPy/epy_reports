@@ -11,18 +11,13 @@ from pathlib import Path
 import epy_export
 import pytest
 import shiboken6
-from PySide6 import QtWebEngineWidgets, QtWidgets
+from PySide6 import QtWebEngineWidgets
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QApplication
 from reportlab.pdfgen import canvas as _canvas
 
 import epy_reports
-from epy_reports._core._export import _export_pdf
-from epy_reports._core._export._export_pdf import (
-    application,
-    release_view,
-    render_report_pdf,
-)
+from epy_reports._core._export._export_pdf import render_report_pdf
 
 _app: QApplication | None = None
 
@@ -421,68 +416,6 @@ def test_view_is_destroyed_before_the_export_returns(
     )
     assert len(_FakeWebView.created) == 1
     assert not shiboken6.isValid(_FakeWebView.created[0])
-
-
-def test_release_view_delivers_the_deferred_delete(qapp):
-    view = QObject()
-    release_view(view)
-    assert not shiboken6.isValid(view)
-
-
-def test_application_returns_the_running_instance(qapp):
-    assert application() is qapp
-
-
-def test_application_creates_and_owns_one_when_none_runs(monkeypatch):
-    registered: list[object] = []
-    created: list[object] = []
-
-    class _NoApp:
-        @staticmethod
-        def instance():
-            return None
-
-        def __new__(cls, argv):
-            created.append(argv)
-            return object.__new__(cls)
-
-    monkeypatch.setattr(QtWidgets, "QApplication", _NoApp)
-    monkeypatch.setattr(_export_pdf, "_owned_app", None)
-    monkeypatch.setattr(_export_pdf.atexit, "register", registered.append)
-    app = application()
-    assert created == [[]]
-    assert _export_pdf._owned_app is app
-    assert registered == [_export_pdf._release_application]
-
-
-def test_release_application_destroys_the_owned_application(monkeypatch):
-    destroyed: list[object] = []
-
-    class _Owned:
-        processed = 0
-
-        def processEvents(self):  # noqa: N802 - Qt API name
-            type(self).processed += 1
-
-    owned = _Owned()
-    monkeypatch.setattr(_export_pdf, "_owned_app", owned)
-    monkeypatch.setattr(shiboken6, "isValid", lambda _o: True)
-    monkeypatch.setattr(shiboken6, "delete", destroyed.append)
-    _export_pdf._release_application()
-    assert destroyed == [owned]
-    assert _Owned.processed == 1
-    assert _export_pdf._owned_app is None
-
-
-@pytest.mark.parametrize("owned", [None, "gone"])
-def test_release_application_ignores_nothing_to_release(monkeypatch, owned):
-    """No owned application, or one already deleted elsewhere: no call."""
-    destroyed: list[object] = []
-    monkeypatch.setattr(_export_pdf, "_owned_app", owned)
-    monkeypatch.setattr(shiboken6, "isValid", lambda _o: False)
-    monkeypatch.setattr(shiboken6, "delete", destroyed.append)
-    _export_pdf._release_application()
-    assert destroyed == []
 
 
 _EXPORT_PROBE = (

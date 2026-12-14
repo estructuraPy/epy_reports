@@ -246,6 +246,7 @@ def render_diagram_pngs(
     try:
         import json  # noqa: PLC0415
 
+        from epy_export import eval_js, pump  # noqa: PLC0415
         from PySide6.QtCore import (  # noqa: PLC0415
             QElapsedTimer,
             QEventLoop,
@@ -271,21 +272,6 @@ def render_diagram_pngs(
     view.resize(1400, 2200)
     view.show()
 
-    def pump(ms: int) -> None:
-        timer = QElapsedTimer()
-        timer.start()
-        while timer.elapsed() < ms:
-            app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 30)
-
-    def js(expr: str) -> object:
-        box: dict[str, object] = {"v": None}
-        view.page().runJavaScript(expr, lambda v: box.__setitem__("v", v))
-        timer = QElapsedTimer()
-        timer.start()
-        while box["v"] is None and timer.elapsed() < 4000:
-            app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 30)
-        return box["v"]
-
     try:
         loaded: dict[str, bool] = {"ok": False}
         view.loadFinished.connect(lambda ok: loaded.__setitem__("ok", ok))
@@ -299,13 +285,13 @@ def render_diagram_pngs(
         while not loaded["ok"] and timer.elapsed() < timeout_ms:
             app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 30)
         while (
-            js("window._md === true") is not True
+            eval_js(app, view.page(), "window._md === true") is not True
             and timer.elapsed() < timeout_ms
         ):
-            pump(100)
-        pump(250)
+            pump(app, 100)
+        pump(app, 250)
 
-        raw = js(_RECTS_JS)
+        raw = eval_js(app, view.page(), _RECTS_JS)
         rects = json.loads(raw) if isinstance(raw, str) else []
         pix = view.grab()
         scale = pix.width() / max(1, view.width())
@@ -323,7 +309,7 @@ def render_diagram_pngs(
         pass
     finally:
         view.deleteLater()
-        pump(20)
+        pump(app, 20)
     return results
 
 

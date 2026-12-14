@@ -2802,11 +2802,9 @@ def test_run_gui_studio_door_swallows_its_own_failure(monkeypatch):
 
     monkeypatch.setattr(app_mod, "QApplication", _FakeApp)
     monkeypatch.setattr(app_mod, "MarkdownWindow", _FakeWindow)
-    monkeypatch.setattr(
-        "epy_export._ui.app_header.install_header",
-        _fake_install_header,
-    )
-    import epy_reports.epy_suite_connect as studio_connect
+    import epy_export.epy_suite_connect as studio_connect
+
+    monkeypatch.setattr(studio_connect, "install_header", _fake_install_header)
 
     opened = []
     monkeypatch.setattr(

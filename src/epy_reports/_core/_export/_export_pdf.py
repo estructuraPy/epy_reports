@@ -13,62 +13,10 @@ PySide6; the Qt import is deferred to call time.
 
 from __future__ import annotations
 
-import atexit
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
-
-if TYPE_CHECKING:
-    from PySide6.QtCore import QObject
-    from PySide6.QtWidgets import QApplication
 
 _PAGE_SIZES = {"letter": "Letter", "a4": "A4", "legal": "Legal"}
-
-# The ``QApplication`` this module had to create (none existed). It is
-# owned here for the whole process and destroyed by ``_release_application``
-# at exit, while the interpreter is still healthy: a local variable would
-# drop it when the export returns, and Qt objects that outlive it would
-# then die against a destroyed application.
-_owned_app: QApplication | None = None
-
-
-def application() -> QApplication:
-    """Return the running ``QApplication``; create and own one if absent."""
-    global _owned_app
-    from PySide6.QtWidgets import QApplication  # noqa: PLC0415
-
-    existing = QApplication.instance()
-    if existing is not None:
-        return cast("QApplication", existing)
-    _owned_app = QApplication([])
-    atexit.register(_release_application)
-    return _owned_app
-
-
-def _release_application() -> None:
-    """Destroy the application this module created, before interpreter exit."""
-    global _owned_app
-    import shiboken6  # noqa: PLC0415
-
-    app, _owned_app = _owned_app, None
-    if app is not None and shiboken6.isValid(app):
-        app.processEvents()
-        shiboken6.delete(app)
-
-
-def release_view(view: QObject) -> None:
-    """Destroy ``view`` (and its page) now, not at some later loop turn.
-
-    ``deleteLater`` posts a ``DeferredDelete`` event, and outside a running
-    event loop ``processEvents`` never delivers it, so the web view would
-    outlive the application and crash the process at teardown. The event is
-    delivered explicitly instead.
-    """
-    from PySide6.QtCore import QCoreApplication, QEvent  # noqa: PLC0415
-
-    view.deleteLater()
-    QCoreApplication.sendPostedEvents(view, QEvent.Type.DeferredDelete)
-
 
 def render_report_pdf(
     source: str,
@@ -107,6 +55,11 @@ def render_report_pdf(
     # read as they did: this commit is a MOVE, and a diff that also
     # renames seven call sites hides whether anything else changed.
     import epy_export as _pdf_footer  # noqa: PLC0415
+    from epy_export import eval_js, pump  # noqa: PLC0415
+    from epy_export.epy_suite_connect import (  # noqa: PLC0415
+        application,
+        release_view,
+    )
     from PySide6.QtCore import (  # noqa: PLC0415
         QElapsedTimer,
         QEventLoop,
@@ -160,21 +113,6 @@ def render_report_pdf(
         QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter,
     )
 
-    def pump(ms: int) -> None:
-        timer = QElapsedTimer()
-        timer.start()
-        while timer.elapsed() < ms:
-            app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 30)
-
-    def js(expr: str) -> object:
-        box: dict[str, object] = {"v": None}
-        view.page().runJavaScript(expr, lambda v: box.__setitem__("v", v))
-        timer = QElapsedTimer()
-        timer.start()
-        while box["v"] is None and timer.elapsed() < 4000:
-            app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 30)
-        return box["v"]
-
     def print_html(html: str, out_pdf: Path) -> bool:
         """Load ``html``, wait for Paged.js, then print to ``out_pdf``."""
         tmp = out_pdf.with_suffix(".tmp.html")
@@ -189,11 +127,11 @@ def render_report_pdf(
         timer.start()
         while not loaded["ok"] and timer.elapsed() < timeout_ms:
             app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 30)
-        while js("window._paged_done === true") is not True and (
-            timer.elapsed() < timeout_ms
-        ):
-            pump(150)
-        pump(200)
+        while eval_js(
+            app, view.page(), "window._paged_done === true"
+        ) is not True and (timer.elapsed() < timeout_ms):
+            pump(app, 150)
+        pump(app, 200)
         print_conn = view.page().pdfPrintingFinished.connect(
             lambda _p, ok: (
                 state.__setitem__("ok", ok),
