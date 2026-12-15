@@ -15,7 +15,9 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from epy_reports._core import _i18n as i18n
 from epy_reports._design._ui import app as app_mod
 from epy_reports._design._ui.app import MarkdownWindow
+from epy_reports._design._ui.appearance_dialog import AppearanceDialog
 from epy_reports._design._ui.tab import MarkdownTab
+from epy_reports.epy_suite_connect._adapters.docs_bridge import STANDARD_FORMAT
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -115,11 +117,12 @@ def test_welcome_text_is_loaded():
     assert "__EPY_LOGO__" not in app_mod.WELCOME_TEXT
 
 
-def test_theme_actions_cover_every_theme(window):
-    """One radio action exists per registered theme."""
+def test_theme_actions_list_only_the_custom_themes(window):
+    """Identities are chosen from thumbnails; only custom themes are radios."""
     from epy_reports._core._export import _themes as themes
 
-    assert set(window.theme_actions) == set(themes.THEMES)
+    assert set(window.theme_actions) == set(themes.user_theme_ids())
+    assert not window.custom_theme_menu.isEnabled() or window.theme_actions
 
 
 # ---------------------------------------------------------------------------
@@ -1056,47 +1059,166 @@ def test_refresh_themes_selects_the_given_id(window):
     assert window._current_theme.id == target
 
 
-def test_open_theme_gallery_applies_the_chosen_theme(window):
+def _exec_choosing(item_id, result):
+    """A stand-in for ``QDialog.exec`` that picks a thumbnail first."""
+
+    def fake_exec(self):
+        self._gallery.set_current_id(item_id)
+        return result
+
+    return fake_exec
+
+
+def test_identity_gallery_applies_the_chosen_identity_and_persists_it(window):
+    from epy_export.epy_suite_connect import identity_ids
+
+    target = next(i for i in identity_ids() if i != window._current_theme.id)
+    with patch.object(
+        AppearanceDialog,
+        "exec",
+        _exec_choosing(target, QDialog.DialogCode.Accepted),
+    ):
+        window._open_appearance_gallery("identity")
+    assert window._current_theme.id == target
+    assert _ScratchSettings._store["theme"] == target
+
+
+def test_identity_gallery_previews_on_chosen_and_cancel_restores(window):
+    from epy_export.epy_suite_connect import identity_ids
+
+    before = window._current_theme.id
+    target = next(i for i in identity_ids() if i != before)
+    during: list[str] = []
+
+    def fake_exec(self):
+        self._gallery.set_current_id(target)
+        during.append(window._current_theme.id)
+        return QDialog.DialogCode.Rejected
+
+    with patch.object(AppearanceDialog, "exec", fake_exec):
+        window._open_appearance_gallery("identity")
+    assert during == [target]
+    assert window._current_theme.id == before
+    assert "theme" not in _ScratchSettings._store
+
+
+def test_identity_gallery_opens_on_the_first_thumbnail_for_a_custom_theme(
+    window, monkeypatch
+):
+    """A custom theme has no thumbnail; the gallery still opens."""
     from epy_reports._core._export import _themes as themes
 
-    target = next(
-        tid for tid in themes.THEMES if tid != window._current_theme.id
+    monkeypatch.setattr(
+        themes, "user_theme_ids", lambda: {window._current_theme.id}
     )
+    shown: list[str] = []
 
-    class _FakeGallery:
-        def __init__(self, *a, **k):
-            pass
+    def fake_exec(self):
+        shown.append(self.selected_id())
+        return QDialog.DialogCode.Rejected
 
-        def exec(self):
-            return QDialog.DialogCode.Accepted
+    with patch.object(AppearanceDialog, "exec", fake_exec):
+        window._open_appearance_gallery("identity")
+    assert shown == [next(iter(themes.THEMES))]
 
-        def selected_theme_id(self):
-            return target
 
-    with patch(
-        "epy_reports._design._ui.theme_gallery_dialog.ThemeGalleryDialog",
-        _FakeGallery,
+def test_format_gallery_applies_the_chosen_format_and_persists_it(window):
+    with patch.object(
+        AppearanceDialog,
+        "exec",
+        _exec_choosing("magazine", QDialog.DialogCode.Accepted),
     ):
-        window._open_theme_gallery()
-    assert window._current_theme.id == target
+        window._open_appearance_gallery("format")
+    assert window._page_format == "magazine"
+    assert _ScratchSettings._store["page_format"] == "magazine"
+    assert "column-count" in window._document_theme.structure
+    assert "column-count" not in window._current_theme.structure
 
 
-def test_open_theme_gallery_cancelled_keeps_current_theme(window):
-    current = window._current_theme.id
+def test_format_gallery_cancel_restores_the_page_format(window):
+    during: list[str] = []
 
-    class _FakeGallery:
-        def __init__(self, *a, **k):
-            pass
+    def fake_exec(self):
+        self._gallery.set_current_id("memo")
+        during.append(window._page_format)
+        return QDialog.DialogCode.Rejected
 
-        def exec(self):
-            return QDialog.DialogCode.Rejected
+    with patch.object(AppearanceDialog, "exec", fake_exec):
+        window._open_appearance_gallery("format")
+    assert during == ["memo"]
+    assert window._page_format == STANDARD_FORMAT
+    assert "page_format" not in _ScratchSettings._store
 
-    with patch(
-        "epy_reports._design._ui.theme_gallery_dialog.ThemeGalleryDialog",
-        _FakeGallery,
-    ):
-        window._open_theme_gallery()
-    assert window._current_theme.id == current
+
+def test_the_page_format_reaches_every_open_tab(window):
+    tab = window._current_tab()
+    seen: list[str] = []
+    tab.set_theme_css = lambda css, bg: seen.append(css)
+    window._apply_page_format("magazine", persist=False)
+    assert seen
+    assert "column-count" in seen[-1]
+
+
+def test_a_custom_theme_is_used_as_it_is_and_disables_the_format_chooser(
+    window, monkeypatch
+):
+    from epy_reports._core._export import _themes as themes
+
+    monkeypatch.setattr(
+        themes, "user_theme_ids", lambda: {window._current_theme.id}
+    )
+    window._page_format = "magazine"
+    window._refresh_document_theme()
+    assert window._document_theme is window._current_theme
+    assert not window.act_format_gallery.isEnabled()
+    monkeypatch.setattr(themes, "user_theme_ids", lambda: set())
+    window._refresh_document_theme()
+    assert window.act_format_gallery.isEnabled()
+    assert window._document_theme is not window._current_theme
+
+
+def test_the_appearance_menu_offers_both_galleries(window):
+    actions = window.theme_sub.actions()
+    assert window.act_identity_gallery in actions
+    assert window.act_format_gallery in actions
+
+
+def test_the_startup_choice_prefers_the_default_then_the_last_choice():
+    store = {"k_default": "b", "k": "c"}
+    settings = _ScratchSettings()
+    settings._store = store
+    assert app_mod._startup_choice(settings, "k", ["a", "b", "c"], "a") == "b"
+    store["k_default"] = "gone"
+    assert app_mod._startup_choice(settings, "k", ["a", "b", "c"], "a") == "c"
+    store["k"] = "gone"
+    assert app_mod._startup_choice(settings, "k", ["a", "b", "c"], "a") == "a"
+
+
+def test_the_window_starts_on_the_stored_choices(qapp, monkeypatch):
+    monkeypatch.setattr(app_mod, "QSettings", _ScratchSettings)
+    _ScratchSettings._store.clear()
+    _ScratchSettings._store.update(
+        {"theme_default": "minimal", "page_format_default": "memo"}
+    )
+    win = MarkdownWindow()
+    try:
+        assert win._current_theme.id == "minimal"
+        assert win._page_format == "memo"
+    finally:
+        _teardown_window(win, qapp)
+
+
+def test_apply_template_with_an_unknown_theme_warns(window):
+    from epy_reports._core._export import _templates as templates
+
+    before = window._current_theme.id
+    with patch.object(
+        templates, "load_template", return_value={"theme": "ghost-theme"}
+    ), patch.object(app_mod.QMessageBox, "warning") as warn:
+        window._apply_template("ghost")
+    warn.assert_called_once()
+    assert "ghost-theme" in warn.call_args.args[2]
+    assert window._current_theme.id == before
 
 
 def test_open_design_block_picker_inserts_the_chosen_block(window):
@@ -1995,7 +2117,8 @@ def test_refresh_themes_retranslates_when_language_is_spanish(window):
     window._set_language("es")
     try:
         window._refresh_themes()  # must not raise while relabeling
-        assert window.act_theme_gallery.text() != ""
+        assert window.act_identity_gallery.text() != ""
+        assert window.act_format_gallery.text() != ""
     finally:
         window._set_language("en")
 
@@ -2596,6 +2719,9 @@ def test_set_default_theme_remembers_the_current_theme(window):
     assert _ScratchSettings._store["theme_default"] == (
         window._current_theme.id
     )
+    assert _ScratchSettings._store["page_format_default"] == (
+        window._page_format
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2937,7 +3063,7 @@ def test_refresh_themes_rebuilds_actions(window):
     window._refresh_themes()
     from epy_reports._core._export import _themes as themes
 
-    assert set(window.theme_actions) == set(themes.THEMES)
+    assert set(window.theme_actions) == set(themes.user_theme_ids())
 
 
 # ---------------------------------------------------------------------------

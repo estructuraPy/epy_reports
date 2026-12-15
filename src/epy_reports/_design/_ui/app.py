@@ -8,10 +8,12 @@ import os
 import shutil
 import sys
 from collections import defaultdict
+from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from epy_export import ORGANIZATION, apply_chrome
+from epy_export.epy_suite_connect import format_ids, identity_ids
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
@@ -43,6 +45,7 @@ from epy_reports._core._utils._design import document_css
 from epy_reports._design._ui.about_dialog import _load_branding_pixmap
 from epy_reports._design._ui.tab import MarkdownTab
 from epy_reports.epy_suite_connect._adapters.docs_bridge import (
+    STANDARD_FORMAT,
     epy_docs_available,
 )
 
@@ -71,6 +74,22 @@ _GUIDE_STEPS = (
     ("Export", "Export the finished report to PDF, DOCX or HTML."),
 )
 _GUIDE_STAGES = ((0, "Start"), (1, "Write"), (3, "Review"), (4, "Export"))
+
+def _startup_choice(
+    settings: QSettings, key: str, published: Collection[str], otherwise: str
+) -> str:
+    """Return the choice a window starts on.
+
+    The startup default (``<key>_default``) wins, the last choice (``key``)
+    comes next, and ``otherwise`` is used when neither names an id that is
+    still published.
+    """
+    for name in (f"{key}_default", key):
+        stored = str(settings.value(name, "") or "")
+        if stored in published:
+            return stored
+    return otherwise
+
 
 def _load_manual_text(filename: str = "welcome.md") -> str:
     """Load a bundled user-manual document and resolve its image placeholders.
@@ -215,12 +234,15 @@ class MarkdownWindow(QMainWindow):
 
         # Load persisted theme (defaults to EPY when nothing is saved).
         self._settings = QSettings(ORGANIZATION, "epy_reports")
-        saved_theme = str(
-            self._settings.value("theme_default", "")
-            or self._settings.value("theme", "")
-        )
         self._current_theme: themes.Theme = themes.get(
-            saved_theme if saved_theme in themes.THEMES else themes.first_id()
+            _startup_choice(
+                self._settings, "theme", themes.THEMES, themes.first_id()
+            )
+        )
+        # The page format is stored the same way; the plain page is what
+        # a first launch starts on.
+        self._page_format: str = _startup_choice(
+            self._settings, "page_format", format_ids(), STANDARD_FORMAT
         )
         self._apply_theme(self._current_theme.id, persist=False)
 
@@ -351,8 +373,14 @@ class MarkdownWindow(QMainWindow):
         self._build_theme_actions()
 
         # Custom-theme editor actions (live in the Theme submenu).
-        self.act_theme_gallery = QAction("Browse themes…", self)
-        self.act_theme_gallery.triggered.connect(self._open_theme_gallery)
+        self.act_identity_gallery = QAction("Choose identity…", self)
+        self.act_identity_gallery.triggered.connect(
+            lambda: self._open_appearance_gallery("identity")
+        )
+        self.act_format_gallery = QAction("Choose page format…", self)
+        self.act_format_gallery.triggered.connect(
+            lambda: self._open_appearance_gallery("format")
+        )
         self.act_new_theme = QAction("New theme…", self)
         self.act_new_theme.triggered.connect(
             lambda: self._open_theme_editor(edit_id=None)
@@ -362,7 +390,7 @@ class MarkdownWindow(QMainWindow):
         self.act_delete_theme = QAction("Delete custom theme…", self)
         self.act_delete_theme.triggered.connect(self._delete_custom_theme)
         self.act_default_theme = QAction(
-            "Use current theme as default", self
+            "Use current appearance as default", self
         )
         self.act_default_theme.triggered.connect(self._set_default_theme)
 
@@ -723,7 +751,8 @@ class MarkdownWindow(QMainWindow):
         self.guide_action = self.guide_dock.toggleViewAction()
         self.guide_action.setText(i18n.tr("Step by step"))
         self.view_menu.addAction(self.guide_action)
-        self.theme_sub = self.view_menu.addMenu("Theme")
+        self.theme_sub = self.view_menu.addMenu("Appearance")
+        self.custom_theme_menu = QMenu("Custom themes", self)
         self._populate_theme_menu()
         self.view_menu.addSeparator()
         self.view_menu.addAction(self.act_page_view)
@@ -951,6 +980,9 @@ class MarkdownWindow(QMainWindow):
             persist: When ``True`` save the choice to QSettings so it
                 survives between sessions. ``False`` is used during
                 startup so we do not overwrite the same value.
+
+        Raises:
+            ThemeNotFoundError: When ``theme_id`` is not in the catalogue.
         """
         theme = themes.get(theme_id)
         self._current_theme = theme
@@ -960,12 +992,7 @@ class MarkdownWindow(QMainWindow):
             app.setStyleSheet(themes.qss_for(theme))
             apply_chrome(app)
 
-        css = document_css(theme)
-        page_bg = theme.css_vars.get("bg", "")
-        for i in range(self.tabs.count()):
-            widget = self.tabs.widget(i)
-            if isinstance(widget, MarkdownTab):
-                widget.set_theme_css(css, page_bg)
+        self._refresh_document_theme()
 
         if theme.id in self.theme_actions:
             self.theme_actions[theme.id].setChecked(True)
@@ -979,12 +1006,55 @@ class MarkdownWindow(QMainWindow):
                 2000,
             )
 
+    def _apply_page_format(
+        self, format_id: str, *, persist: bool = True
+    ) -> None:
+        """Lay every tab out in the page format ``format_id``.
+
+        Args:
+            format_id: An id from ``epy_export``'s ``format_ids``.
+            persist: When ``True`` save the choice to QSettings, as the
+                theme is.
+        """
+        self._page_format = format_id
+        self._refresh_document_theme()
+        if persist:
+            self._settings.setValue("page_format", format_id)
+            self.statusBar().showMessage(
+                i18n.tr("Page format: {name}").format(name=format_id), 2000
+            )
+
+    def _refresh_document_theme(self) -> None:
+        """Rebuild the document theme and push its CSS to every tab.
+
+        The document theme is the identity laid out in the page format.
+        A custom theme has no identity palette to compose a format in, so
+        it is used as it is and the format chooser is disabled.
+        """
+        theme = self._current_theme
+        custom = theme.id in themes.user_theme_ids()
+        self.act_format_gallery.setEnabled(not custom)
+        self._document_theme = (
+            theme if custom else themes.with_format(theme, self._page_format)
+        )
+        css = document_css(self._document_theme)
+        page_bg = self._document_theme.css_vars.get("bg", "")
+        for i in range(self.tabs.count()):
+            widget = self.tabs.widget(i)
+            if isinstance(widget, MarkdownTab):
+                widget.set_theme_css(css, page_bg)
+
     def _build_theme_actions(self) -> None:
-        """(Re)create the exclusive group of theme radio actions."""
+        """(Re)create the exclusive group of custom-theme radio actions.
+
+        Only the custom themes are listed here: an identity is chosen
+        from its thumbnail in the gallery, and a custom theme has none.
+        """
         self.theme_group = QActionGroup(self)
         self.theme_group.setExclusive(True)
         self.theme_actions: dict[str, QAction] = {}
-        for theme in themes.THEMES.values():
+        for theme_id in sorted(themes.user_theme_ids()):
+            theme = themes.get(theme_id)
             act = QAction(theme.display_name, self, checkable=True)
             act.setData(theme.id)
             self.theme_group.addAction(act)
@@ -994,12 +1064,16 @@ class MarkdownWindow(QMainWindow):
         )
 
     def _populate_theme_menu(self) -> None:
-        """Fill the Theme submenu: theme radios + custom-theme actions."""
+        """Fill the Appearance submenu: the two galleries + custom themes."""
         self.theme_sub.clear()
+        self.theme_sub.addAction(self.act_identity_gallery)
+        self.theme_sub.addAction(self.act_format_gallery)
+        self.custom_theme_menu.clear()
         for act in self.theme_group.actions():
-            self.theme_sub.addAction(act)
+            self.custom_theme_menu.addAction(act)
+        self.custom_theme_menu.setEnabled(bool(self.theme_group.actions()))
+        self.theme_sub.addMenu(self.custom_theme_menu)
         self.theme_sub.addSeparator()
-        self.theme_sub.addAction(self.act_theme_gallery)
         self.theme_sub.addAction(self.act_new_theme)
         self.theme_sub.addAction(self.act_edit_theme)
         self.theme_sub.addAction(self.act_delete_theme)
@@ -1023,21 +1097,37 @@ class MarkdownWindow(QMainWindow):
             self._apply_theme(select_id)
 
     def _set_default_theme(self) -> None:
-        """Remember the active theme as the startup default."""
+        """Remember the active identity and page format as the defaults."""
         self._settings.setValue("theme_default", self._current_theme.id)
+        self._settings.setValue("page_format_default", self._page_format)
 
-    def _open_theme_gallery(self) -> None:
-        """Open the theme gallery; apply the chosen theme on accept."""
-        from epy_reports._design._ui.theme_gallery_dialog import (  # noqa: PLC0415
-            ThemeGalleryDialog,
+    def _open_appearance_gallery(self, axis: str) -> None:
+        """Choose an identity or a page format from its thumbnails.
+
+        The preview follows every selection while the dialog is open;
+        Cancel puts back what was there, OK persists the choice.
+
+        Args:
+            axis: ``"identity"`` or ``"format"``.
+        """
+        from epy_reports._design._ui.appearance_dialog import (  # noqa: PLC0415
+            AppearanceDialog,
         )
 
-        dialog = ThemeGalleryDialog(self, current_id=self._current_theme.id)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        theme_id = dialog.selected_theme_id()
-        if theme_id:
-            self._apply_theme(theme_id)
+        if axis == "identity":
+            previous = self._current_theme.id
+            apply = self._apply_theme
+            shown = previous if previous in identity_ids() else None
+        else:
+            previous = self._page_format
+            apply = self._apply_page_format
+            shown = previous
+        dialog = AppearanceDialog(self, axis=axis, current_id=shown)
+        dialog.chosen.connect(lambda item_id: apply(item_id, persist=False))
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            apply(dialog.selected_id())
+        else:
+            apply(previous, persist=False)
 
     def _open_design_block_picker(self) -> None:
         """Open the design-block picker; insert the chosen block on accept."""
@@ -1339,7 +1429,10 @@ class MarkdownWindow(QMainWindow):
 
         theme_id = tpl.get("theme")
         if theme_id:
-            self._apply_theme(theme_id)
+            try:
+                self._apply_theme(theme_id)
+            except themes.ThemeNotFoundError as exc:
+                QMessageBox.warning(self, APP_NAME, str(exc))
 
         tab = self._current_tab()
         if tab is None:
@@ -1451,8 +1544,8 @@ class MarkdownWindow(QMainWindow):
             # Repaint the preview immediately so the cover, logo and
             # watermark reflect the new properties without waiting.
             tab.set_theme_css(
-                document_css(self._current_theme),
-                self._current_theme.css_vars.get("bg", ""),
+                document_css(self._document_theme),
+                self._document_theme.css_vars.get("bg", ""),
             )
         # Keep the page-size radio + preview in sync with any change.
         self._sync_page_size_menu()
@@ -1648,7 +1741,7 @@ class MarkdownWindow(QMainWindow):
                 export_docx(
                     text, target, base_dir=base_dir,
                     reference_doc=reference_doc,
-                    theme_css=document_css(self._current_theme),
+                    theme_css=document_css(self._document_theme),
                 )
             except (OSError, RuntimeError) as exc:
                 QMessageBox.critical(
@@ -1695,7 +1788,7 @@ class MarkdownWindow(QMainWindow):
                     text,
                     base_dir=base_dir,
                     title=title,
-                    theme_css=document_css(self._current_theme),
+                    theme_css=document_css(self._document_theme),
                     continuous=True,
                 )
                 target.write_text(html, encoding="utf-8")
@@ -1787,8 +1880,8 @@ class MarkdownWindow(QMainWindow):
         """Instantiate a new MarkdownTab and wire its signals."""
         tab = MarkdownTab(self)
         tab.set_theme_css(
-            document_css(self._current_theme),
-            self._current_theme.css_vars.get("bg", ""),
+            document_css(self._document_theme),
+            self._document_theme.css_vars.get("bg", ""),
         )
         tab.set_paged(self._paged_enabled)
         tab.dirtyChanged.connect(

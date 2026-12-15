@@ -221,7 +221,12 @@ def test_new_spanish_ui_keys_are_present_and_translated():
     dialog or status bar.
     """
     keys = [
-        "Browse themes…",
+        "Choose identity…",
+        "Choose page format…",
+        "Use current appearance as default",
+        "Appearance",
+        "Custom themes",
+        "Page format: {name}",
         "Design block…",
         "Disclosure",
         "Document properties updated",
@@ -248,8 +253,10 @@ def test_new_spanish_ui_keys_are_present_and_translated():
             "<code>inline code</code>."
         ),
         "Note callout",
-        "Themes",
-        "Choose a theme:",
+        "Identities",
+        "Page formats",
+        "Choose an identity:",
+        "Choose a page format:",
     ]
     for key in keys:
         assert key in i18n._ES

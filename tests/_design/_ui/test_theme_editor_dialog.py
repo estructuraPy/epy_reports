@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from epy_export.epy_suite_connect import identity_ids
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QColorDialog, QMessageBox
 
@@ -90,9 +91,9 @@ def test_pt_value_malformed_number_defaults_to_12():
 
 
 def test_dialog_lists_every_base_theme(qapp):
-    """The base combo has one entry per registered theme."""
+    """The base gallery has one thumbnail per published identity."""
     dlg = ThemeEditorDialog()
-    assert dlg.base_combo.count() == len(themes.THEMES)
+    assert dlg.base_gallery.count() == len(identity_ids())
 
 
 def test_dialog_default_name_is_empty(qapp):
@@ -125,16 +126,42 @@ def test_changing_base_reloads_colors(qapp):
     dlg = ThemeEditorDialog()
     first = dlg._colors["page_bg"].color()
     # Find a base whose page background differs, if one exists.
-    for theme in themes.THEMES.values():
-        idx = dlg.base_combo.findData(theme.id)
-        dlg.base_combo.setCurrentIndex(idx)
+    for theme_id in identity_ids():
+        dlg.base_gallery.set_current_id(theme_id)
         if dlg._colors["page_bg"].color() != first:
             break
     # Whatever ended selected, the form colour matches that theme's bg.
-    chosen = themes.get(dlg.base_combo.currentData())
+    chosen = themes.get(dlg.base_gallery.current_id())
     assert dlg._colors["page_bg"].color() == chosen.css_vars.get(
         "bg", "#FFFFFF"
     ).upper()
+
+
+def test_the_base_is_chosen_from_thumbnails_of_every_identity(qapp):
+    """The base identity is the shared gallery, not a list of names."""
+    dlg = ThemeEditorDialog()
+    assert dlg.base_gallery.axis == "identity"
+    assert dlg.base_gallery.ids() == identity_ids()
+
+
+def test_the_gallery_preselects_the_base_theme(qapp):
+    """The base the editor was opened on is the highlighted thumbnail."""
+    target = identity_ids()[-1]
+    dlg = ThemeEditorDialog(base_theme_id=target)
+    assert dlg.base_gallery.current_id() == target
+
+
+def test_a_custom_theme_has_no_thumbnail_to_preselect(qapp, monkeypatch):
+    """A custom theme loads its own values; the gallery keeps its default."""
+    import dataclasses
+
+    custom = dataclasses.replace(
+        themes.get(themes.first_id()), id="custom-x", display_name="Custom X"
+    )
+    monkeypatch.setitem(themes.THEMES, "custom-x", custom)
+    dlg = ThemeEditorDialog(edit_id="custom-x")
+    assert dlg.name_edit.text() == "Custom X"
+    assert dlg.base_gallery.current_id() == identity_ids()[0]
 
 
 def test_color_button_set_color_uppercases(qapp):

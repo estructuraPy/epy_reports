@@ -75,7 +75,8 @@ _ES: dict[str, str] = {
     "Callout": "Llamado",
     "Disclosure": "Declaración",
     "Indexes": "Índices",
-    "Theme": "Tema",
+    "Appearance": "Apariencia",
+    "Custom themes": "Temas personalizados",
     "Page size": "Tamaño de página",
     "Page size: {name}": "Tamaño de página: {name}",
     "Page size: {name} (no change)":
@@ -238,7 +239,8 @@ _ES: dict[str, str] = {
     "Manual unavailable": "Manual no disponible",
     "Cross-reference": "Referencia cruzada",
     "Design block": "Bloque de diseño",
-    "Themes": "Temas",
+    "Identities": "Identidades",
+    "Page formats": "Formatos de página",
     "Unsaved changes": "Cambios sin guardar",
     "'{name}' has unsaved changes. Save before closing?":
         "'{name}' tiene cambios sin guardar. ¿Guardar antes de cerrar?",
@@ -282,7 +284,9 @@ _ES: dict[str, str] = {
     "OK": "Aceptar",
     "Cancel": "Cancelar",
     "Choose a design block:": "Elija un bloque de diseño:",
-    "Choose a theme:": "Elija un tema:",
+    "Choose an identity:": "Elija una identidad:",
+    "Choose a page format:": "Elija un formato de página:",
+    "Page format: {name}": "Formato de página: {name}",
     # --- Document properties dialog ---
     "Title block": "Bloque de título",
     "Cover page": "Portada",
@@ -413,7 +417,8 @@ _ES: dict[str, str] = {
     "My theme": "Mi tema",
     "Please enter a name for the theme.": "Ingrese un nombre para el tema.",
     "New theme…": "Tema nuevo…",
-    "Browse themes…": "Explorar temas…",
+    "Choose identity…": "Elegir identidad…",
+    "Choose page format…": "Elegir formato de página…",
     "Edit current theme…": "Editar el tema actual…",
     "Delete custom theme…": "Eliminar tema personalizado…",
     "Theme:": "Tema:",
@@ -424,8 +429,8 @@ _ES: dict[str, str] = {
     "No custom themes to delete.":
         "No hay temas personalizados para eliminar.",
 
-    "Use current theme as default":
-        "Usar el tema actual como predeterminado",
+    "Use current appearance as default":
+        "Usar la apariencia actual como predeterminada",
 
     "Assistant": "Asistente",
 }

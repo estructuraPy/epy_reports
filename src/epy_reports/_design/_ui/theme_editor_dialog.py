@@ -12,7 +12,8 @@ current colors and fonts as they change.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from epy_export.epy_suite_connect import AppearanceGallery, identity_ids
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QColorDialog,
@@ -56,6 +57,9 @@ _SCALE_ROLES = [
     ("text", "Body", False),
     ("caption", "Caption", False),
 ]
+
+_BASE_THUMBNAIL = QSize(68, 88)
+_BASE_GALLERY_HEIGHT = 230
 
 _CALLOUTS = ["note", "tip", "warning", "important", "caution"]
 _CALLOUT_LABELS = {
@@ -154,9 +158,15 @@ class ThemeEditorDialog(QDialog):
         self.name_edit = QLineEdit(self)
         self.name_edit.setPlaceholderText("My theme")
 
-        self.base_combo = QComboBox(self)
-        for theme in themes.THEMES.values():
-            self.base_combo.addItem(theme.display_name, theme.id)
+        # The base identity is chosen from its miniature page, never from
+        # a list of names: the gallery is epy_export's.
+        self.base_gallery = AppearanceGallery(
+            "identity",
+            language=i18n.current_language(),
+            size=_BASE_THUMBNAIL,
+            parent=self,
+        )
+        self.base_gallery.setMinimumHeight(_BASE_GALLERY_HEIGHT)
 
         self._colors: dict[str, _ColorButton] = {}
         self._fonts: dict[str, QComboBox] = {}
@@ -169,7 +179,7 @@ class ThemeEditorDialog(QDialog):
         # --- Identity ---------------------------------------------------
         ident = QFormLayout()
         ident.addRow(QLabel(i18n.tr("Name:"), self), self.name_edit)
-        ident.addRow(QLabel(i18n.tr("Based on:"), self), self.base_combo)
+        ident.addRow(QLabel(i18n.tr("Based on:"), self), self.base_gallery)
         layout.addLayout(ident)
 
         body = QHBoxLayout()
@@ -277,13 +287,12 @@ class ThemeEditorDialog(QDialog):
 
         # --- Initial state ---------------------------------------------
         start_id = edit_id or base_theme_id or themes.first_id()
-        index = self.base_combo.findData(start_id)
-        if index >= 0:
-            self.base_combo.setCurrentIndex(index)
+        if start_id in identity_ids():
+            self.base_gallery.set_current_id(start_id)
         self._load_from_theme(start_id)
         if edit_id:
             self.name_edit.setText(themes.THEMES[edit_id].display_name)
-        self.base_combo.currentIndexChanged.connect(self._on_base_changed)
+        self.base_gallery.chosen.connect(self._on_base_changed)
         self._update_preview()
         i18n.translate_widget(self)
 
@@ -323,9 +332,9 @@ class ThemeEditorDialog(QDialog):
             bg.set_color(cv.get(f"callout-{kind}-bg", "#EAF2FB"))
             border.set_color(cv.get(f"callout-{kind}-border", "#2F6FBF"))
 
-    def _on_base_changed(self) -> None:
+    def _on_base_changed(self, base_id: str) -> None:
         """Reload colors/fonts/typography from the newly chosen base."""
-        self._load_from_theme(self.base_combo.currentData())
+        self._load_from_theme(base_id)
         self._update_preview()
 
     def _values(self) -> dict:

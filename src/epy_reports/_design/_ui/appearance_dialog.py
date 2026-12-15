@@ -1,69 +1,78 @@
-"""A gallery dialog that previews every theme as a colour/typography swatch.
+"""A dialog that chooses an identity or a page format from thumbnails.
 
-Complements the text-only ``View → Theme`` radio menu: the gallery shows each
-theme as a live :func:`theme_preview` swatch so the visual identity is visible
-before applying it. Bundled and user-created themes appear side by side; custom
-themes get a swatch automatically from their palette.
-
-Shared design with epy_slides and epy_papers so the three apps feel identical.
+The appearance of a document is seen, not read: the dialog hosts the shared
+:class:`epy_export.epy_suite_connect.AppearanceGallery`, whose miniature pages
+are drawn by ``epy_export`` from what ePy Docs publishes. This module adds
+only the window around it and re-emits every selection change as
+:attr:`AppearanceDialog.chosen`, so the application can update the preview
+while the dialog is still open.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
+from epy_export.epy_suite_connect import AppearanceGallery
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from epy_reports._core import _i18n as i18n
-from epy_reports._core._export import _themes as themes
-from epy_reports._design._ui._previews import THEME_THUMB, theme_preview
 
-_THEME_ROLE = 0x0100  # Qt.UserRole
+#: Axis -> the English window title and prompt (keys of the Spanish table).
+_TEXT = {
+    "identity": ("Identities", "Choose an identity:"),
+    "format": ("Page formats", "Choose a page format:"),
+}
 
 
-class ThemeGalleryDialog(QDialog):
-    """Pick a theme from a grid of live preview swatches."""
+class AppearanceDialog(QDialog):
+    """Pick an identity or a page format from a grid of miniature pages.
+
+    Signals:
+        chosen: Emitted with the id whenever the selection changes.
+    """
+
+    chosen = Signal(str)
 
     def __init__(
-        self, parent: QWidget | None = None, *, current_id: str | None = None
+        self,
+        parent: QWidget | None = None,
+        *,
+        axis: str,
+        current_id: str | None = None,
     ) -> None:
-        """Build the swatch grid and pre-select ``current_id`` if given."""
+        """Build the gallery of ``axis`` and select ``current_id`` if given.
+
+        Args:
+            parent: Optional Qt parent.
+            axis: ``"identity"`` or ``"format"``.
+            current_id: The id to select first; the first item otherwise.
+
+        Raises:
+            AppearanceError: On an unknown axis or an id the gallery does
+                not show.
+        """
         super().__init__(parent)
-        self.setWindowTitle(i18n.tr("Themes"))
-        self.setMinimumSize(620, 440)
+        gallery = AppearanceGallery(
+            axis,
+            language=i18n.current_language(),
+            current_id=current_id,
+            parent=self,
+        )
+        title, prompt = _TEXT[axis]
+        self.setWindowTitle(i18n.tr(title))
+        self.setMinimumSize(700, 520)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(i18n.tr("Choose a theme:")))
-
-        self._list = QListWidget(self)
-        self._list.setViewMode(QListWidget.ViewMode.IconMode)
-        self._list.setIconSize(THEME_THUMB)
-        self._list.setResizeMode(QListWidget.ResizeMode.Adjust)
-        self._list.setMovement(QListWidget.Movement.Static)
-        self._list.setSpacing(14)
-        self._list.setWordWrap(True)
-        self._list.setUniformItemSizes(True)
-        self._list.itemDoubleClicked.connect(lambda _item: self.accept())
-
-        for theme in themes.THEMES.values():
-            item = QListWidgetItem(theme.display_name)
-            item.setIcon(QIcon(theme_preview(theme)))
-            item.setData(_THEME_ROLE, theme.id)
-            item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter)
-            self._list.addItem(item)
-            if theme.id == current_id:
-                self._list.setCurrentItem(item)
-        if self._list.currentItem() is None and self._list.count():
-            self._list.setCurrentRow(0)
-        layout.addWidget(self._list)
+        layout.addWidget(QLabel(i18n.tr(prompt)))
+        layout.addWidget(gallery)
+        self._gallery = gallery
+        gallery.chosen.connect(self.chosen)
+        gallery.activated_id.connect(lambda _item_id: self.accept())
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
@@ -73,9 +82,7 @@ class ThemeGalleryDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        i18n.translate_widget(self)
 
-    def selected_theme_id(self) -> str | None:
-        """Return the id of the highlighted theme, or ``None``."""
-        item = self._list.currentItem()
-        return item.data(_THEME_ROLE) if item is not None else None
+    def selected_id(self) -> str:
+        """Return the id of the highlighted thumbnail."""
+        return self._gallery.current_id()
