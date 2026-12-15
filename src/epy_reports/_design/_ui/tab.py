@@ -6,6 +6,7 @@ import contextlib
 import re
 import shutil
 import tempfile
+import weakref
 from collections.abc import Callable
 from pathlib import Path
 
@@ -191,6 +192,7 @@ class MarkdownTab(QWidget):
         self._page_bg: str = ""
         self._paged = False
         self._preview_tmp_dir: Path | None = None
+        self._preview_finalizer: weakref.finalize
 
         self.editor = QPlainTextEdit(self)
         self._setup_editor()
@@ -1104,7 +1106,7 @@ class MarkdownTab(QWidget):
 
     def _bib_entries_for_buffer(self, text: str) -> list:
         """Resolve the ``bibliography:`` field and parse the .bib."""
-        from epy_reports._core._export import _bib as bib
+        from epy_export.epy_suite_connect import bibtex as bib
 
         meta = snippets.parse_front_matter(text)
         value = meta.get("bibliography")
@@ -1278,6 +1280,15 @@ class MarkdownTab(QWidget):
             self._preview_tmp_dir = Path(
                 tempfile.mkdtemp(prefix="epy_reports_preview_")
             )
+            # The directory dies with the tab however the tab dies: on
+            # close, on window teardown, on garbage collection or at
+            # interpreter exit. It never depends on a caller remembering
+            # to ask, which is how thousands of them piled up in %TEMP%.
+            finalizer = weakref.finalize(
+                self, shutil.rmtree, self._preview_tmp_dir, True
+            )
+            self._preview_finalizer = finalizer
+            self.destroyed.connect(lambda *_args: finalizer())
         preview_path = self._preview_tmp_dir / "preview.html"
         preview_path.write_text(html, encoding="utf-8")
         url = QUrl.fromLocalFile(str(preview_path.resolve()))
@@ -1317,7 +1328,6 @@ class MarkdownTab(QWidget):
 
     def cleanup_preview_tmp(self) -> None:
         """Delete the temp dir backing the live preview (call on close)."""
-        tmp = self._preview_tmp_dir
-        if tmp is not None:
-            shutil.rmtree(tmp, ignore_errors=True)
+        if self._preview_tmp_dir is not None:
+            self._preview_finalizer()
             self._preview_tmp_dir = None

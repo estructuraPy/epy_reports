@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import tempfile
 import time
 from unittest.mock import patch
 
@@ -1001,6 +1002,43 @@ def test_cleanup_preview_tmp_is_safe_twice(tab):
     tab.set_initial_text("# x\n", path=None)
     tab.cleanup_preview_tmp()
     tab.cleanup_preview_tmp()  # second call must not raise
+
+
+def test_preview_dir_is_removed_by_cleanup(tab, tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    tab.set_initial_text("# x\n", path=None)
+    names = [p.name for p in tmp_path.iterdir()]
+    assert len(names) == 1
+    assert names[0].startswith("epy_reports_preview_")
+    tab.cleanup_preview_tmp()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_preview_dir_is_removed_when_the_tab_is_destroyed(
+    qapp, tmp_path, monkeypatch
+):
+    """A tab deleted without ``cleanup_preview_tmp`` leaves nothing."""
+    from PySide6.QtCore import QEvent
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    t = MarkdownTab()
+    t.set_initial_text("# x\n", path=None)
+    assert len(list(tmp_path.iterdir())) == 1
+    t.deleteLater()
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    qapp.processEvents()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_preview_dir_is_one_per_tab_not_one_per_render(
+    tab, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    tab.set_initial_text("# x\n", path=None)
+    tab.set_initial_text("# y\n", path=None)
+    tab._render_now()
+    assert len(list(tmp_path.iterdir())) == 1
+    tab.cleanup_preview_tmp()
 
 
 def test_render_into_view_shows_error_html_on_render_failure(tab, monkeypatch):

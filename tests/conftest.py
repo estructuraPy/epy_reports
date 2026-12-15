@@ -25,18 +25,53 @@ import epy_reports  # noqa: E402, F401  — must precede any PySide6 import (ICU
 
 
 @pytest.fixture(scope="session", autouse=True)
+def _temp_is_sandboxed(tmp_path_factory):
+    """Send ``tempfile`` into the session sandbox and prove nothing stays.
+
+    Every ``tempfile.mkdtemp`` of the library lands under ``--basetemp``
+    instead of the machine's ``%TEMP%``, and when the session ends (after
+    ``_qt_session_teardown`` has destroyed every window, which is what
+    removes a tab's preview directory) the sandbox must be empty. A leak
+    fails the run instead of silently filling the user's drive.
+    """
+    import tempfile  # noqa: PLC0415
+
+    sandbox = tmp_path_factory.mktemp("system_temp")
+    previous = tempfile.tempdir
+    tempfile.tempdir = str(sandbox)
+    try:
+        yield sandbox
+    finally:
+        tempfile.tempdir = previous
+    leaked = sorted(p.name for p in sandbox.iterdir())
+    assert not leaked, f"temp items left behind by the library: {leaked}"
+
+
+@pytest.fixture(scope="session", autouse=True)
 def _qt_session_teardown():
     """Destroy the QApplication before interpreter shutdown.
 
     Test modules keep module-global ``QApplication`` instances alive until
     process exit; Qt's native teardown then races Python finalization and
     dies with an access violation (0xC0000005) after all tests have passed.
-    Deleting the C++ object while the interpreter is still healthy avoids
+    Destroying the objects while the interpreter is still healthy avoids
     the crash. No-op when Qt was never loaded.
+
+    The windows are destroyed through ``deleteLater`` plus an explicit
+    delivery of the ``DeferredDelete`` events, never through
+    ``shiboken6.delete``: a direct C++ ``delete`` of a window that owns a
+    ``QWebEngineView`` runs the view's destructor outside the order the web
+    engine needs (page before profile) and dies with an access violation,
+    reproduced with one ``MarkdownWindow`` and nothing else. This is the
+    same release ``epy_export``'s ``release_view`` performs. ``close()`` is
+    not used either: it runs Python ``closeEvent`` handlers (e.g. the main
+    window's confirm-on-close logic) against test state that is already
+    torn down.
     """
     yield
     if "PySide6.QtWidgets" not in sys.modules:
         return
+    from PySide6.QtCore import QCoreApplication, QEvent  # noqa: PLC0415
     from PySide6.QtWidgets import QApplication  # noqa: PLC0415
 
     app = QApplication.instance()
@@ -44,14 +79,9 @@ def _qt_session_teardown():
         return
     import shiboken6  # noqa: PLC0415
 
-    # Widgets first, app last: deleting the QApplication while top-level
-    # widgets are still alive is itself an access violation. Delete the C++
-    # objects directly instead of close()-ing them — close() runs Python
-    # closeEvent handlers (e.g. the main window's confirm-on-close logic)
-    # against test state that is already torn down.
     for widget in QApplication.topLevelWidgets():
-        if shiboken6.isValid(widget):
-            shiboken6.delete(widget)
+        widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     app.processEvents()
     app.processEvents()
     shiboken6.delete(app)
