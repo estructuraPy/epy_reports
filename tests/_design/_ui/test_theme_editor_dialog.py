@@ -147,20 +147,20 @@ def test_color_button_set_color_uppercases(qapp):
 
 def test_edit_id_prefills_the_existing_display_name(qapp):
     """Editing a registered theme pre-fills its saved display name."""
-    theme_id = themes.DEFAULT_THEME_ID
+    theme_id = themes.first_id()
     expected = themes.THEMES[theme_id].display_name
     dlg = ThemeEditorDialog(edit_id=theme_id)
     assert dlg.name_edit.text() == expected
 
 
-def test_edit_id_unknown_leaves_name_blank(qapp):
-    """An edit_id absent from the catalogue is not treated as a real edit.
+def test_edit_id_unknown_raises_the_named_error(qapp):
+    """An edit_id absent from the catalogue is an error, not a blank form.
 
-    Counter-example to the prefill above: a stale/unknown id must not
-    crash the dialog or invent a name.
+    Counter-example to the prefill above: a stale id must say which theme
+    is missing instead of inventing another one.
     """
-    dlg = ThemeEditorDialog(edit_id="not-a-real-theme")
-    assert dlg.name_edit.text() == ""
+    with pytest.raises(themes.ThemeNotFoundError, match="not-a-real-theme"):
+        ThemeEditorDialog(edit_id="not-a-real-theme")
 
 
 # ---------------------------------------------------------------------------

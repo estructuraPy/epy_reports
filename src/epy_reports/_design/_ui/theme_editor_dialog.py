@@ -276,12 +276,12 @@ class ThemeEditorDialog(QDialog):
         layout.addWidget(buttons)
 
         # --- Initial state ---------------------------------------------
-        start_id = edit_id or base_theme_id or themes.DEFAULT_THEME_ID
+        start_id = edit_id or base_theme_id or themes.first_id()
         index = self.base_combo.findData(start_id)
         if index >= 0:
             self.base_combo.setCurrentIndex(index)
         self._load_from_theme(start_id)
-        if edit_id and edit_id in themes.THEMES:
+        if edit_id:
             self.name_edit.setText(themes.THEMES[edit_id].display_name)
         self.base_combo.currentIndexChanged.connect(self._on_base_changed)
         self._update_preview()

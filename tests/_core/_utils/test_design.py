@@ -46,20 +46,20 @@ def test_design_block_unknown_falls_back_to_card():
 
 
 def test_design_css_defines_component_selectors():
-    theme = themes.get(themes.DEFAULT_THEME_ID)
+    theme = themes.get(themes.first_id())
     css = design_css(theme, scope="")
     for selector in _SELECTORS:
         assert selector in css
 
 
 def test_design_css_scope_prefix_applied():
-    theme = themes.get(themes.DEFAULT_THEME_ID)
+    theme = themes.get(themes.first_id())
     css = design_css(theme, scope=".reveal ")
     assert ".reveal .stat" in css
 
 
 def test_document_css_wraps_components_with_root_vars():
-    theme = themes.get(themes.DEFAULT_THEME_ID)
+    theme = themes.get(themes.first_id())
     css = document_css(theme)
     assert "--epy-primary" in css
     assert ".stat" in css

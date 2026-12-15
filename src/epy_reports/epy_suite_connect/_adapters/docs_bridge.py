@@ -54,9 +54,11 @@ from epy_export import (
 ENGINE_ID = "docs"
 IDENTITY_DOOR = "epy_docs.epy_suite_connect"
 """The door through which ePy Docs publishes identities and page formats."""
-STANDARD_FORMAT = "standard"
-"""Page-format id of the plain page: the absence of a composition."""
 """The engine this bridge speaks for, as the shared catalog names it."""
+STANDARD_FORMAT = "report"
+"""Page-format id of the plain page: the report profile, which declares no
+composition. ``epy_export``'s ``format_ids`` publishes it with the composed
+formats."""
 
 # One condition, one name. "epy_docs is not installed" was raised here
 # as its own class and by epy_export as another, and a caller cannot
@@ -151,32 +153,11 @@ def load_identity(layout_id: str) -> LayoutIdentity:
     return LayoutIdentity(layout_id=layout_id, layout=layout, fonts=fonts)
 
 
-def list_page_formats() -> list[str]:
-    """Return the page formats ePy Docs publishes, standard page first.
-
-    A page format is a document profile that declares a composition
-    (``flow``, ``panels`` or ``form``); the standard page declares none.
-
-    Returns:
-        :data:`STANDARD_FORMAT` followed by the composed format ids.
-
-    Raises:
-        BridgeUnavailableError: When ePy Docs cannot be reached.
-    """
-    door = _identity_door()
-    composed = [
-        profile_id
-        for profile_id in door.list_document_profile_ids()
-        if "composition" in door.load_document_profile(profile_id)
-    ]
-    return [STANDARD_FORMAT, *composed]
-
-
 def load_page_format(format_id: str) -> Mapping[str, Any]:
     """Read one composed page format (a document profile) from its owner.
 
     Args:
-        format_id: A composed id from :func:`list_page_formats`.
+        format_id: A composed id from ``epy_export``'s ``format_ids``.
 
     Returns:
         The validated profile mapping.

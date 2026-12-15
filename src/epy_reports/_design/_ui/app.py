@@ -217,9 +217,11 @@ class MarkdownWindow(QMainWindow):
         self._settings = QSettings(ORGANIZATION, "epy_reports")
         saved_theme = str(
             self._settings.value("theme_default", "")
-            or self._settings.value("theme", themes.DEFAULT_THEME_ID)
+            or self._settings.value("theme", "")
         )
-        self._current_theme: themes.Theme = themes.get(saved_theme)
+        self._current_theme: themes.Theme = themes.get(
+            saved_theme if saved_theme in themes.THEMES else themes.first_id()
+        )
         self._apply_theme(self._current_theme.id, persist=False)
 
         # Restore the persisted A4 page-view preference and apply it.
@@ -1104,7 +1106,7 @@ class MarkdownWindow(QMainWindow):
             return
         themes.delete_user_theme(theme_id)
         fallback = (
-            themes.DEFAULT_THEME_ID
+            themes.first_id()
             if self._current_theme.id == theme_id
             else self._current_theme.id
         )

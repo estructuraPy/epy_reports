@@ -2,69 +2,55 @@
 
 from __future__ import annotations
 
+import pytest
+
 from epy_reports._core._export import _themes as themes
+from epy_reports.epy_suite_connect._adapters import docs_bridge
 
 
-def test_default_theme_is_registered():
-    """The default theme id exists in the catalogue."""
-    assert themes.DEFAULT_THEME_ID in themes.THEMES
+def test_first_id_is_a_registered_theme():
+    """The start-up choice is a theme of the catalogue, not a literal."""
+    assert themes.first_id() in themes.THEMES
+    assert themes.first_id() == next(iter(themes.THEMES))
+
+
+def test_first_id_of_an_empty_catalogue_raises(monkeypatch):
+    """No identity published means no start-up choice: say so."""
+    monkeypatch.setattr(themes, "THEMES", {})
+    with pytest.raises(themes.ThemeNotFoundError, match="empty"):
+        themes.first_id()
 
 
 def test_get_known_theme():
     """Looking up a known id returns that theme."""
-    theme = themes.get(themes.DEFAULT_THEME_ID)
-    assert theme.id == themes.DEFAULT_THEME_ID
+    theme_id = themes.first_id()
+    assert themes.get(theme_id).id == theme_id
 
 
-def test_get_unknown_falls_back_to_default():
-    """An unknown id falls back to the default theme."""
-    theme = themes.get("does-not-exist")
-    assert theme.id == themes.DEFAULT_THEME_ID
+@pytest.mark.parametrize("missing", ["does-not-exist", "", None])
+def test_get_unknown_raises_naming_the_id_and_the_catalogue(missing):
+    """An unknown id raises a named error; it never picks another theme."""
+    with pytest.raises(themes.ThemeNotFoundError) as caught:
+        themes.get(missing)
+    assert repr(missing) in str(caught.value)
+    assert themes.first_id() in str(caught.value)
 
 
-def test_get_none_falls_back_to_default():
-    """``None`` falls back to the default theme."""
-    assert themes.get(None).id == themes.DEFAULT_THEME_ID
+def test_the_error_is_a_key_error():
+    """Callers that caught the dictionary's own error keep working."""
+    assert issubclass(themes.ThemeNotFoundError, KeyError)
 
 
-def test_get_falls_back_to_any_registered_theme_when_default_missing(
-    monkeypatch,
-):
-    """No requested id and no default present still returns a real theme.
-
-    Exercises the third fallback rung: the catalogue has entries, but
-    neither the requested id nor ``DEFAULT_THEME_ID`` is one of them.
-    """
-    survivor = themes.THEMES[themes.DEFAULT_THEME_ID]
-    monkeypatch.setattr(themes, "THEMES", {"survivor": survivor})
-    assert themes.get("does-not-exist") is survivor
-
-
-def test_get_returns_hardcoded_fallback_when_catalogue_is_empty(monkeypatch):
-    """An empty catalogue still returns a usable (colourless) Theme.
-
-    This is the last-resort branch so the GUI can boot even if every
-    layout file under ``_config/_assets/themes`` is missing or corrupt.
-    """
-    monkeypatch.setattr(themes, "THEMES", {})
-    theme = themes.get("anything")
-    assert theme.id == "fallback"
-    assert theme.display_name == "Fallback"
-    assert theme.qt_palette == {}
-    assert theme.css_vars == {}
-
-
-def test_reload_keeps_default_present():
-    """Reloading rescans and preserves the default theme."""
+def test_reload_keeps_the_catalogue_in_place():
+    """Reloading rescans the themes and mutates the same dict."""
     reloaded = themes.reload()
-    assert themes.DEFAULT_THEME_ID in reloaded
+    assert themes.first_id() in reloaded
     assert reloaded is themes.THEMES  # mutated in place
-
 
 def test_with_format_standard_page_is_the_theme_itself():
     """The standard page adds no composition."""
     theme = themes.get("corporate")
-    assert themes.with_format(theme, "standard") is theme
+    assert themes.with_format(theme, docs_bridge.STANDARD_FORMAT) is theme
 
 
 def test_with_format_appends_the_composition_in_the_identity_palette():

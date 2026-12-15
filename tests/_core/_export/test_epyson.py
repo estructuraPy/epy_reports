@@ -315,14 +315,14 @@ def test_callout_vars_direct_colors_win():
 
 def test_qss_for_produces_stylesheet(qapp):
     """The QSS builder returns a non-trivial stylesheet for a theme."""
-    qss = themes.qss_for(themes.get(themes.DEFAULT_THEME_ID))
+    qss = themes.qss_for(themes.get(themes.first_id()))
     assert "QMainWindow" in qss
     assert "QToolBar" in qss
 
 
 def test_apply_palette_runs(qapp):
     """Applying a palette to the app does not raise."""
-    epyson.apply_palette(qapp, themes.get(themes.DEFAULT_THEME_ID))
+    epyson.apply_palette(qapp, themes.get(themes.first_id()))
 
 
 def test_tonal_variants_dark_vs_light():
@@ -395,7 +395,7 @@ def test_load_all_themes_includes_user(user_dir):
     catalogue = epyson.load_all_themes()
     assert "merged" in catalogue
     # Bundled themes are still present.
-    assert themes.DEFAULT_THEME_ID in catalogue
+    assert themes.first_id() in catalogue
 
 
 def test_user_theme_ids_empty_when_dir_absent(user_dir):
@@ -436,7 +436,7 @@ def test_load_all_themes_skips_a_corrupt_user_theme(user_dir):
     assert good_id in catalogue
     assert "corrupt" not in catalogue
     # Bundled themes are still present alongside the user one.
-    assert themes.DEFAULT_THEME_ID in catalogue
+    assert themes.first_id() in catalogue
 
 
 def test_user_themes_dir_falls_back_when_qt_unavailable(monkeypatch):
@@ -501,7 +501,7 @@ def test_apply_palette_falls_back_when_variable_font_unavailable(
     never matches, regardless of what is actually installed.
     """
     monkeypatch.setattr(QFont, "family", lambda self: "Arial")
-    epyson.apply_palette(qapp, themes.get(themes.DEFAULT_THEME_ID))
+    epyson.apply_palette(qapp, themes.get(themes.first_id()))
     assert qapp.font().family() == "Arial"  # patched family(), not a crash
 
 

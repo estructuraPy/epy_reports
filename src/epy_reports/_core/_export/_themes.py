@@ -7,8 +7,9 @@ derived from an identity read from its owner (``epy_docs``) so that
 Public API:
 
 * :data:`THEMES` — ``dict[id, Theme]`` keyed by ``layout_name``.
-* :data:`DEFAULT_THEME_ID` — fallback theme used on first launch.
-* :func:`get` — look up a theme by id with a safe fallback.
+* :func:`first_id` — the first identity ePy Docs publishes, where a first
+  launch starts when nothing is stored.
+* :func:`get` — look up a theme by id; an unknown id raises.
 * :func:`apply_palette` — repaint the Qt application using a theme.
 * :func:`qss_for` — build a Qt stylesheet for a theme so widgets
   beyond what ``QPalette`` reaches still follow the visual identity.
@@ -33,7 +34,10 @@ from epy_reports._core._export._identity import format_css
 from epy_reports._core._export._themes_base import Theme
 from epy_reports.epy_suite_connect._adapters import docs_bridge
 
-DEFAULT_THEME_ID = "corporate"
+
+class ThemeNotFoundError(KeyError):
+    """Raised when a theme id names nothing in the catalogue."""
+
 
 THEMES: dict[str, Theme] = load_all_themes()
 
@@ -49,26 +53,28 @@ def reload() -> dict[str, Theme]:
     return THEMES
 
 
-def get(theme_id: str | None) -> Theme:
-    """Return the theme for ``theme_id`` with a safe fallback.
+def first_id() -> str:
+    """Return the first theme id of the catalogue (ePy Docs order).
 
-    The fallback order is: requested id → :data:`DEFAULT_THEME_ID` →
-    any registered theme. The function never raises so the GUI can
-    boot even if every layout file is corrupt.
+    Raises:
+        ThemeNotFoundError: When the catalogue is empty.
     """
-    if theme_id and theme_id in THEMES:
-        return THEMES[theme_id]
-    if DEFAULT_THEME_ID in THEMES:
-        return THEMES[DEFAULT_THEME_ID]
-    if THEMES:
-        return next(iter(THEMES.values()))
-    # Last resort: an empty theme. Lets the app boot without colours.
-    return Theme(
-        id="fallback",
-        display_name="Fallback",
-        qt_palette={},
-        css_vars={},
-    )
+    for theme_id in THEMES:
+        return theme_id
+    raise ThemeNotFoundError("the theme catalogue is empty")
+
+
+def get(theme_id: str) -> Theme:
+    """Return the theme registered under ``theme_id``.
+
+    Raises:
+        ThemeNotFoundError: Naming the id and the ids that exist.
+    """
+    if theme_id not in THEMES:
+        raise ThemeNotFoundError(
+            f"unknown theme {theme_id!r}; the catalogue has {list(THEMES)}"
+        )
+    return THEMES[theme_id]
 
 
 def with_format(theme: Theme, format_id: str) -> Theme:
@@ -92,12 +98,13 @@ def with_format(theme: Theme, format_id: str) -> Theme:
 
 
 __all__ = [
-    "DEFAULT_THEME_ID",
     "THEMES",
     "Theme",
+    "ThemeNotFoundError",
     "apply_palette",
     "build_epyson",
     "delete_user_theme",
+    "first_id",
     "get",
     "with_format",
     "qss_for",

@@ -7,6 +7,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from epy_reports.epy_suite_connect._adapters.docs_bridge import STANDARD_FORMAT
+
+
+def _first_theme_id() -> str:
+    """Return the first identity ePy Docs publishes."""
+    from epy_reports._core._export import _themes as themes  # noqa: PLC0415
+
+    return themes.first_id()
+
 
 class Report:
     """One report source that exports to HTML, Word and PDF."""
@@ -15,25 +24,26 @@ class Report:
         self,
         source: str,
         base_dir: Path | None = None,
-        theme: str = "corporate",
-        page_format: str = "standard",
+        theme: str | None = None,
+        page_format: str = STANDARD_FORMAT,
     ) -> None:
         """Build a report from Quarto/Markdown ``source``.
 
         ``theme`` is an identity id and ``page_format`` a format id, both
-        as ePy Docs publishes them (``standard`` is the plain page).
+        as ePy Docs publishes them (``report`` is the plain page). Left
+        out, ``theme`` is the first identity ePy Docs publishes.
         """
         self.source = source
         self.base_dir = base_dir
-        self.theme_id = theme
+        self.theme_id = theme if theme is not None else _first_theme_id()
         self.page_format = page_format
 
     @classmethod
     def from_file(
         cls,
         path: str | Path,
-        theme: str = "corporate",
-        page_format: str = "standard",
+        theme: str | None = None,
+        page_format: str = STANDARD_FORMAT,
     ) -> Report:
         """Build a report by reading a Markdown file."""
         p = Path(path)

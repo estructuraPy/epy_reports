@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 import epy_reports as er
 from epy_reports import Report
 
@@ -26,13 +28,13 @@ def test_theme_resolves_the_requested_theme_object():
     assert report._theme() is themes.get("minimal")
 
 
-def test_theme_falls_back_for_unknown_theme_id():
-    """An unregistered theme id still resolves via the safe fallback."""
+def test_an_unknown_theme_id_raises_when_the_theme_is_resolved():
+    """An unregistered theme id is an error, not another theme."""
     from epy_reports._core._export import _themes as themes
 
     report = Report(SAMPLE_MD, theme="not-a-real-theme")
-    assert report._theme().id == themes.DEFAULT_THEME_ID
-
+    with pytest.raises(themes.ThemeNotFoundError):
+        report._theme()
 
 def test_theme_css_returns_document_css_for_the_theme():
     """_theme_css() matches _core._design.document_css(theme)."""
@@ -289,11 +291,12 @@ class TestReportMethods:
 
 
 class TestReportInit:
-    def test_default_theme_is_corporate(self):
+    def test_the_theme_left_out_is_the_first_published_identity(self):
         from epy_reports import Report
+        from epy_reports._core._export import _themes as themes
 
         r = Report("# Title\n\nBody")
-        assert r.theme_id == "corporate"
+        assert r.theme_id == themes.first_id()
 
     def test_custom_theme_stored(self):
         from epy_reports import Report
@@ -321,7 +324,7 @@ def test_page_format_composes_the_identity_structure_and_reaches_the_css():
     """A composed page format is part of the document CSS of the report."""
     plain = Report(SAMPLE_MD, theme="creative")
     mag = Report(SAMPLE_MD, theme="creative", page_format="magazine")
-    assert plain.page_format == "standard"
+    assert plain.page_format == "report"
     assert "column-count" not in plain._theme_css()
     assert "column-count: 2" in mag._theme_css()
 
