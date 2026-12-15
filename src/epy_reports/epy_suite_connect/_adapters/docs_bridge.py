@@ -36,7 +36,10 @@ Usage example::
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from epy_export import (
     DOCUMENT_TYPES,
@@ -44,10 +47,15 @@ from epy_export import (
     RenderOptions,
     appearances,
     available,
+    load_backend,
     render,
 )
 
 ENGINE_ID = "docs"
+IDENTITY_DOOR = "epy_docs.epy_suite_connect"
+"""The door through which ePy Docs publishes identities and page formats."""
+STANDARD_FORMAT = "standard"
+"""Page-format id of the plain page: the absence of a composition."""
 """The engine this bridge speaks for, as the shared catalog names it."""
 
 # One condition, one name. "epy_docs is not installed" was raised here
@@ -86,6 +94,110 @@ def list_layouts() -> list[str]:
         The layout names, in the order epy_docs publishes them.
     """
     return list(appearances())
+
+
+@dataclass(frozen=True)
+class FontFiles:
+    """The files of one font role, as the identity door resolved them.
+
+    Attributes:
+        family: CSS family name of the role's font.
+        faces: Catalogue style (``regular``, ``bold``, ``italic``,
+            ``bold_italic``) to the verified font file.
+    """
+
+    family: str
+    faces: Mapping[str, Path]
+
+
+@dataclass(frozen=True)
+class LayoutIdentity:
+    """One identity as its owner publishes it: layout and resolved fonts.
+
+    Attributes:
+        layout_id: The identity id.
+        layout: The validated layout mapping (palette, fonts, headings,
+            tables, callouts, decorations...).
+        fonts: Font role to its resolved files.
+    """
+
+    layout_id: str
+    layout: Mapping[str, Any]
+    fonts: Mapping[str, FontFiles]
+
+
+def load_identity(layout_id: str) -> LayoutIdentity:
+    """Read one identity from ePy Docs, the only owner of the layouts.
+
+    Args:
+        layout_id: An id from :func:`list_layouts`.
+
+    Returns:
+        The identity, with every font role resolved to catalogue files.
+
+    Raises:
+        BridgeUnavailableError: Naming what is missing, when ePy Docs
+            cannot be reached.
+    """
+    door = load_backend(
+        IDENTITY_DOOR, why="read the report identity (layout and fonts)"
+    )
+    layout = door.load_layout(layout_id)
+    resolved = door.resolve_fonts(layout)
+    fonts = {
+        role: FontFiles(family=font.family, faces=dict(font.faces))
+        for role, font in resolved.roles.items()
+    }
+    return LayoutIdentity(layout_id=layout_id, layout=layout, fonts=fonts)
+
+
+def list_page_formats() -> list[str]:
+    """Return the page formats ePy Docs publishes, standard page first.
+
+    A page format is a document profile that declares a composition
+    (``flow``, ``panels`` or ``form``); the standard page declares none.
+
+    Returns:
+        :data:`STANDARD_FORMAT` followed by the composed format ids.
+
+    Raises:
+        BridgeUnavailableError: When ePy Docs cannot be reached.
+    """
+    door = _identity_door()
+    composed = [
+        profile_id
+        for profile_id in door.list_document_profile_ids()
+        if "composition" in door.load_document_profile(profile_id)
+    ]
+    return [STANDARD_FORMAT, *composed]
+
+
+def load_page_format(format_id: str) -> Mapping[str, Any]:
+    """Read one composed page format (a document profile) from its owner.
+
+    Args:
+        format_id: A composed id from :func:`list_page_formats`.
+
+    Returns:
+        The validated profile mapping.
+
+    Raises:
+        ValueError: When ``format_id`` is the standard page, which has no
+            composition to read.
+        BridgeUnavailableError: When ePy Docs cannot be reached.
+    """
+    if format_id == STANDARD_FORMAT:
+        raise ValueError(
+            "the standard page declares no composition to load"
+        )
+    return _identity_door().load_document_profile(format_id)
+
+
+def _identity_door() -> Any:
+    """Return the ePy Docs identity door, or raise naming what is missing."""
+    return load_backend(
+        IDENTITY_DOOR, why="read the page formats (document profiles)"
+    )
 
 
 def list_document_types() -> list[str]:

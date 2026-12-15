@@ -39,11 +39,10 @@ binaries.append((_pandoc, "pypandoc/files"))
 
 hiddenimports = []
 hiddenimports += collect_submodules("pypandoc")
-# importlib.resources.files("epy_reports._config._layouts") imports
+# importlib.resources.files("epy_reports._config._citations") imports
 # these packages dynamically; PyInstaller cannot detect that statically.
 hiddenimports += [
     "epy_reports._config._citations",
-    "epy_reports._config._layouts",
     "epy_reports._config._media",
     "epy_reports._config._templates",
     "epy_reports._config._vendor",

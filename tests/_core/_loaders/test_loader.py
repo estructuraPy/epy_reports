@@ -11,77 +11,6 @@ import pytest
 from epy_reports._core._loaders import _loader
 
 # ---------------------------------------------------------------------------
-# read_asset_json
-# ---------------------------------------------------------------------------
-
-
-def test_read_asset_json_loads_bundled_layout():
-    """A real bundled layout parses into a dict with the expected keys."""
-    data = _loader.read_asset_json("corporate.epyson")
-    assert isinstance(data, dict)
-    assert "palette" in data
-
-
-def test_read_asset_json_missing_file_raises():
-    """A missing bundled asset raises FileNotFoundError naming the file."""
-    with pytest.raises(FileNotFoundError, match="does_not_exist.epyson"):
-        _loader.read_asset_json("does_not_exist.epyson")
-
-
-# ---------------------------------------------------------------------------
-# load_color_palettes
-# ---------------------------------------------------------------------------
-
-
-def test_load_color_palettes_returns_named_palettes():
-    """The bundled colors.epyson resolves to a non-empty palette mapping."""
-    palettes = _loader.load_color_palettes()
-    assert isinstance(palettes, dict)
-    assert palettes
-
-
-def test_load_color_palettes_missing_asset_raises(monkeypatch):
-    """A missing colors.epyson raises instead of silently returning {}.
-
-    Regression guard for the fixed anti-pattern: the old
-    ``_core.epyson._load_palettes`` caught ``FileNotFoundError`` and
-    returned ``{}``, silently emptying every theme's callout colors.
-    """
-    def _boom(_filename):
-        raise FileNotFoundError("simulated missing colors.epyson")
-
-    monkeypatch.setattr(_loader, "read_asset_json", _boom)
-    with pytest.raises(FileNotFoundError):
-        _loader.load_color_palettes()
-
-
-# ---------------------------------------------------------------------------
-# list_bundled_layout_files
-# ---------------------------------------------------------------------------
-
-
-def test_list_bundled_layout_files_excludes_non_layouts():
-    """The palette/translation files are excluded from the layout listing."""
-    files = _loader.list_bundled_layout_files()
-    assert "colors.epyson" not in files
-    assert "translations.epyson" not in files
-    assert "corporate.epyson" in files
-    assert files == [
-        f"{name}.epyson"
-        for name in (
-            "academic", "classic", "corporate", "creative", "handwritten",
-            "minimal", "professional", "scientific", "technical",
-        )
-    ]
-
-
-def test_the_retired_quotation_layout_is_refused_like_any_unknown_id():
-    """``quotation`` is not a layout any more: it is refused, not aliased."""
-    with pytest.raises(FileNotFoundError, match="quotation.epyson"):
-        _loader.read_asset_json("quotation.epyson")
-
-
-# ---------------------------------------------------------------------------
 # user theme read/write/list
 # ---------------------------------------------------------------------------
 
@@ -144,15 +73,3 @@ def test_asset_folder_matches_its_declaring_epyson(folder, catalog_id):
     }
     assert set(catalog["files"]) == present
     assert len(catalog["files"]) == len(set(catalog["files"]))
-
-
-@pytest.mark.parametrize(
-    "path",
-    sorted((_CONFIG / "_layouts").glob("*.epyson")),
-    ids=lambda p: p.stem,
-)
-def test_layout_epyson_stem_is_its_declared_id(path):
-    """Each layout file is named by the ``*_id`` it declares."""
-    data = json.loads(path.read_text(encoding="utf-8"))
-    ids = [v for k, v in data.items() if k.endswith("_id")]
-    assert path.stem in ids

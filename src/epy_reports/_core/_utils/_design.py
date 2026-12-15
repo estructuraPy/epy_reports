@@ -66,6 +66,7 @@ def document_css(theme: Theme) -> str:
         " --epy-warn: var(--callout-warning-border);"
         " }\n"
         + design_css(theme, scope="")
+        + theme.structure
     )
 
 

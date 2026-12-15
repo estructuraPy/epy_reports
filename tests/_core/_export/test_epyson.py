@@ -20,12 +20,11 @@ from epy_reports._core._export._epyson import (
     _lighten,
     _mix,
     _tonal_variants,
-    load_layout_theme,
     qss_for,
 )
 from epy_reports._core._export._themes import THEMES
 from epy_reports._core._export._themes_base import Theme
-from epy_reports._core._loaders import _loader
+from epy_reports.epy_suite_connect._adapters import docs_bridge
 
 
 def test_heading_ramp_h1_equals_header_color():
@@ -57,22 +56,27 @@ def test_heading_ramp_returns_all_six_levels():
     assert set(ramp) == {f"h{i}-color" for i in range(1, 7)}
 
 
+def _identity_theme(layout_id):
+    """Return the theme built from the owner's identity ``layout_id``."""
+    return epyson.theme_from_identity(docs_bridge.load_identity(layout_id))
+
+
 def test_bundled_theme_exposes_full_heading_ramp():
     """A real bundled theme's css_vars carry the computed ramp."""
-    theme = load_layout_theme("corporate.epyson")
+    theme = _identity_theme("corporate")
     for level in range(1, 7):
         assert f"h{level}-color" in theme.css_vars
 
 
 def test_bundled_theme_h1_matches_header_color():
     """The theme's h1-color equals its header_color (t=0 of the ramp)."""
-    theme = load_layout_theme("corporate.epyson")
+    theme = _identity_theme("corporate")
     assert theme.css_vars["h1-color"] == theme.css_vars["heading-color"]
 
 
 def test_bundled_theme_caption_color_present():
     """The theme exposes a dedicated --caption-color variable."""
-    theme = load_layout_theme("corporate.epyson")
+    theme = _identity_theme("corporate")
     assert "caption-color" in theme.css_vars
     assert theme.css_vars["caption-color"] == theme.css_vars["fg-muted"]
 
@@ -304,7 +308,7 @@ def test_is_dark_and_contrast_text():
 def test_callout_vars_direct_colors_win():
     """Direct bg/border colours take priority over palette refs."""
     callouts = {"types": {"note": {"bg": "#EEE", "border": "#123"}}}
-    out = epyson._callout_vars(callouts, palettes={})
+    out = epyson._callout_vars(callouts)
     assert out["callout-note-bg"] == "#EEE"
     assert out["callout-note-border"] == "#123"
 
@@ -415,28 +419,10 @@ def test_user_theme_ids_skips_a_corrupt_file(user_dir):
     assert "corrupt" not in ids
 
 
-def test_load_all_themes_skips_a_bundled_layout_that_raises(monkeypatch):
-    """A bundled layout that fails to parse is skipped, not fatal.
-
-    The rest of the (real) bundled catalogue must still come through.
-    """
-    real_list = _loader.list_bundled_layout_files
-    monkeypatch.setattr(
-        _loader,
-        "list_bundled_layout_files",
-        lambda: [*real_list(), "corrupt.epyson"],
-    )
-    real_load = epyson.load_layout_theme
-
-    def fake_load(filename):
-        if filename == "corrupt.epyson":
-            raise KeyError("palette")
-        return real_load(filename)
-
-    monkeypatch.setattr(epyson, "load_layout_theme", fake_load)
+def test_load_all_themes_offers_exactly_the_published_identities(user_dir):
+    """With no user theme saved, the catalogue is the owner's identity list."""
     catalogue = epyson.load_all_themes()
-    assert themes.DEFAULT_THEME_ID in catalogue
-    assert "corrupt" not in catalogue
+    assert list(catalogue) == docs_bridge.list_layouts()
 
 
 def test_load_all_themes_skips_a_corrupt_user_theme(user_dir):

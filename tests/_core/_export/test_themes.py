@@ -59,3 +59,18 @@ def test_reload_keeps_default_present():
     reloaded = themes.reload()
     assert themes.DEFAULT_THEME_ID in reloaded
     assert reloaded is themes.THEMES  # mutated in place
+
+
+def test_with_format_standard_page_is_the_theme_itself():
+    """The standard page adds no composition."""
+    theme = themes.get("corporate")
+    assert themes.with_format(theme, "standard") is theme
+
+
+def test_with_format_appends_the_composition_in_the_identity_palette():
+    """A composed format extends the identity's structure."""
+    theme = themes.get("creative")
+    out = themes.with_format(theme, "magazine")
+    assert out.structure.startswith(theme.structure)
+    assert "column-count" in out.structure
+    assert out.id == theme.id

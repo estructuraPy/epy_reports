@@ -315,3 +315,20 @@ class TestReportInit:
         r = Report.from_file(md_file)
         assert r.source == "# Title\n\nBody"
         assert r.base_dir == md_file.parent
+
+
+def test_page_format_composes_the_identity_structure_and_reaches_the_css():
+    """A composed page format is part of the document CSS of the report."""
+    plain = Report(SAMPLE_MD, theme="creative")
+    mag = Report(SAMPLE_MD, theme="creative", page_format="magazine")
+    assert plain.page_format == "standard"
+    assert "column-count" not in plain._theme_css()
+    assert "column-count: 2" in mag._theme_css()
+
+
+def test_from_file_carries_the_theme_and_the_page_format(tmp_path):
+    """from_file forwards the identity and the page format."""
+    src = tmp_path / "r.md"
+    src.write_text(SAMPLE_MD, encoding="utf-8")
+    report = Report.from_file(src, theme="minimal", page_format="memo")
+    assert (report.theme_id, report.page_format) == ("minimal", "memo")

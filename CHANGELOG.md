@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Identities and page formats come from their owner, `epy_docs`.** The nine
+  identities are read through `epy_docs.epy_suite_connect`; the bundled
+  `_config/_layouts` copy (layouts and `colors.epyson`) is deleted. A report
+  now carries the identity's structure, not only its colours: font faces,
+  heading treatment (rules, weight, slant, alignment, run-in), table style
+  (pens, rule mode, header, stripe, table font), callout style, and, through
+  the new `page_format` (`Report(page_format=...)`, `themes.with_format`), the
+  composition of `magazine`, `comic`, `letter`, `memo` and `quotation`.
+- Personal email addresses removed from package metadata, the About dialog
+  and the documentation; the project URL is shown instead.
+
 ### Removed
 
 - **The `quotation` layout is gone** (owner decision 2026-12-14: the retro

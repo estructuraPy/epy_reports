@@ -16,29 +16,43 @@ class Report:
         source: str,
         base_dir: Path | None = None,
         theme: str = "corporate",
+        page_format: str = "standard",
     ) -> None:
-        """Build a report from Quarto/Markdown ``source``."""
+        """Build a report from Quarto/Markdown ``source``.
+
+        ``theme`` is an identity id and ``page_format`` a format id, both
+        as ePy Docs publishes them (``standard`` is the plain page).
+        """
         self.source = source
         self.base_dir = base_dir
         self.theme_id = theme
+        self.page_format = page_format
 
     @classmethod
     def from_file(
-        cls, path: str | Path, theme: str = "corporate"
+        cls,
+        path: str | Path,
+        theme: str = "corporate",
+        page_format: str = "standard",
     ) -> Report:
         """Build a report by reading a Markdown file."""
         p = Path(path)
         return cls(
-            p.read_text(encoding="utf-8"), base_dir=p.parent, theme=theme
+            p.read_text(encoding="utf-8"),
+            base_dir=p.parent,
+            theme=theme,
+            page_format=page_format,
         )
 
     def _theme(self):
-        """Return the active Theme object."""
+        """Return the active Theme object, laid out in the page format."""
         from epy_reports._core._export import (
             _themes as themes,  # noqa: PLC0415
         )
 
-        return themes.get(self.theme_id)
+        return themes.with_format(
+            themes.get(self.theme_id), self.page_format
+        )
 
     def _theme_css(self) -> str:
         """Return the document CSS for the active theme."""

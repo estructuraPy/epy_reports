@@ -1,9 +1,12 @@
-"""Build :class:`Theme` objects from epy_docs ``.epyson`` layouts.
+"""Build :class:`Theme` objects from the identities ``epy_docs`` owns.
 
-Each layout file in ``_config/_layouts/*.epyson`` defines a font stack,
-typography scale, palette and per-callout palette mappings. This
-module loads them at import time and exposes a ``Theme`` per layout
-so the GUI can offer the *same* themes the document pipeline uses.
+The identities (palette, fonts, type scale, heading, table and callout
+structure) are read through
+:mod:`epy_reports.epy_suite_connect._adapters.docs_bridge`; no copy of a
+layout lives in this library. Each identity becomes one ``Theme`` so the
+GUI offers the *same* identities the document pipeline uses. Themes the
+user saves from the theme editor live in a writable folder and are built
+from their own, smaller payload.
 """
 
 from __future__ import annotations
@@ -15,8 +18,10 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from epy_reports._core._export._identity import structure_css
 from epy_reports._core._export._themes_base import Theme
 from epy_reports._core._loaders import _loader
+from epy_reports.epy_suite_connect._adapters import docs_bridge
 
 if TYPE_CHECKING:
     # Import-time only: keeps this module Qt-free at runtime (Regla —
@@ -113,29 +118,6 @@ def _contrast_text(bg_hex: str) -> str:
 # builds ``Theme``/CSS/Qt objects from the data it returns.
 
 
-def _load_palettes() -> dict[str, dict[str, Any]]:
-    """Parse ``colors.epyson`` once and cache its palettes by name.
-
-    Raises:
-        FileNotFoundError: If ``colors.epyson`` is missing from the
-            bundled asset package -- callout colors are visual/normative
-            data with no safe empty substitute (see
-            ``epy_reports._core._loaders._loader.load_color_palettes``).
-    """
-    return _loader.load_color_palettes()
-
-
-_PALETTES_CACHE: dict[str, dict[str, Any]] | None = None
-
-
-def _palettes() -> dict[str, dict[str, Any]]:
-    """Memoised accessor for the colour palettes."""
-    global _PALETTES_CACHE
-    if _PALETTES_CACHE is None:
-        _PALETTES_CACHE = _load_palettes()
-    return _PALETTES_CACHE
-
-
 def _font_stack(family: dict[str, Any]) -> str:
     """Build a CSS ``font-family`` value from an epyson ``font_families``."""
     primary = family.get("primary", "Calibri")
@@ -153,46 +135,121 @@ def _pt(
     return f"{float(size):g}pt", weight
 
 
-def _callout_vars(
-    callouts: dict[str, Any], palettes: dict[str, dict[str, Any]]
-) -> dict[str, str]:
-    """Resolve per-callout palette references into background/border CSS."""
+_CALLOUT_KINDS = ("note", "tip", "warning", "important", "caution")
+
+
+def _callout_vars(callouts: dict[str, Any]) -> dict[str, str]:
+    """Resolve a user theme's per-callout colours into background/border."""
     out: dict[str, str] = {}
-    types = callouts.get("types", {}) if callouts else {}
-    fallback = {
-        "note": "blues",
-        "tip": "greens",
-        "warning": "oranges",
-        "important": "reds",
-        "caution": "oranges",
-    }
-    for kind in ("note", "tip", "warning", "important", "caution"):
-        tdef = types.get(kind, {})
-        # Direct bg/border colors (used by the theme editor) win over a
-        # named-palette reference.
-        bg_direct = tdef.get("bg")
-        border_direct = tdef.get("border")
-        if bg_direct and border_direct:
-            out[f"callout-{kind}-bg"] = _coerce_hex(bg_direct)
-            out[f"callout-{kind}-border"] = _coerce_hex(border_direct)
+    types = callouts["types"] if callouts else {}
+    for kind in _CALLOUT_KINDS:
+        if kind not in types:
             continue
-        pal_name = tdef.get("palette") or fallback[kind]
-        pdef = palettes.get(pal_name) or palettes.get(fallback[kind], {})
-        # The 6-step palettes go from saturated (primary) to faint
-        # (quinary). We use the lightest as the background and the
-        # darkest accent (senary, fall back to primary) as the border.
-        bg_rgb = pdef.get("quinary") or pdef.get("quaternary")
-        border_rgb = pdef.get("senary") or pdef.get("primary")
-        if bg_rgb and border_rgb:
-            out[f"callout-{kind}-bg"] = _rgb_to_hex(bg_rgb)
-            out[f"callout-{kind}-border"] = _rgb_to_hex(border_rgb)
+        out[f"callout-{kind}-bg"] = _coerce_hex(types[kind]["bg"])
+        out[f"callout-{kind}-border"] = _coerce_hex(types[kind]["border"])
     return out
 
 
-def load_layout_theme(filename: str) -> Theme:
-    """Build a :class:`Theme` from one bundled layout ``.epyson`` file."""
-    raw = _loader.read_asset_json(filename)
-    return _theme_from_raw(raw, filename.rsplit(".", 1)[0])
+def _identity_callouts(callouts: Any, page: str) -> dict[str, str]:
+    """Derive per-callout colours from an identity's callout block.
+
+    The border is the owner's colour for the kind; the background is that
+    colour thinned toward the page by the owner's ``fill_alpha``.
+    """
+    alpha = float(callouts["fill_alpha"])
+    out: dict[str, str] = {}
+    for kind in _CALLOUT_KINDS:
+        colour = _rgb_to_hex(callouts["colors"][kind])
+        out[f"callout-{kind}-border"] = colour
+        out[f"callout-{kind}-bg"] = _mix(colour, page, 1.0 - alpha)
+    return out
+
+
+def identity_colors(layout: Any) -> dict[str, str]:
+    """Return an identity's palette as ``#RRGGBB`` by name (no series)."""
+    return {
+        name: _rgb_to_hex(value)
+        for name, value in layout["palette"].items()
+        if name != "series"
+    }
+
+
+def theme_from_identity(identity: docs_bridge.LayoutIdentity) -> Theme:
+    """Build a :class:`Theme` from one identity read from its owner."""
+    layout = identity.layout
+    c = identity_colors(layout)
+    page, ink = c["page"], c["ink"]
+    scale = layout["type_scale"]
+    heads = layout["headings"]
+    fonts = identity.fonts
+
+    def stack(role: str) -> str:
+        return f'"{fonts[role].family}"'
+
+    body_pt = f"{float(scale['body']['size_pt']):g}pt"
+    css_vars: dict[str, str] = {
+        "fg": ink,
+        "fg-muted": c["ink_muted"],
+        "caption-color": c["ink_muted"],
+        "bg": page,
+        "bg-soft": c["code_fill"],
+        "bg-stripe": c["table_stripe"],
+        "bg-quote": c["code_fill"],
+        "border": c["table_rule"],
+        "border-soft": c["rule"],
+        "link": c["link"],
+        "link-hover": c["h2"],
+        "mark-bg": c["accent"],
+        "kbd-bg": c["code_fill"],
+        "heading-color": c["h1"],
+        "heading-rule": c["accent"],
+        "quote-rule": c["link"],
+        "table-header-bg": c["table_head_fill"],
+        "table-header-text": c["table_head_ink"],
+        "code-bg": c["code_fill"],
+        "code-fg": c["code_ink"],
+        "font-family-text": stack("body"),
+        "font-family-headings": stack("heading"),
+        "font-family-table": stack("table"),
+        "font-family-code": stack("code"),
+        "body-size": body_pt,
+        "body-weight": "400",
+        "caption-size": f"{float(scale['caption']['size_pt']):g}pt",
+    }
+    for level in ("h1", "h2", "h3", "h4"):
+        css_vars[f"{level}-size"] = f"{float(scale[level]['size_pt']):g}pt"
+        css_vars[f"{level}-weight"] = (
+            "700" if heads[level]["weight"] == "bold" else "400"
+        )
+        css_vars[f"{level}-color"] = c[heads[level]["color"]]
+    for level in ("h5", "h6"):
+        css_vars[f"{level}-size"] = css_vars["h4-size"]
+        css_vars[f"{level}-weight"] = css_vars["h4-weight"]
+        css_vars[f"{level}-color"] = css_vars["h4-color"]
+    css_vars.update(_identity_callouts(layout["callouts"], page))
+    qt_palette = {
+        "Window": page,
+        "WindowText": ink,
+        "Base": page,
+        "AlternateBase": c["code_fill"],
+        "Text": ink,
+        "PlaceholderText": c["ink_muted"],
+        "Button": c["code_fill"],
+        "ButtonText": ink,
+        "Highlight": c["link"],
+        "HighlightedText": _contrast_text(c["link"]),
+        "ToolTipBase": ink,
+        "ToolTipText": page,
+        "Link": c["link"],
+        "LinkVisited": c["h2"],
+    }
+    return Theme(
+        id=identity.layout_id,
+        display_name=identity.layout_id.replace("-", " ").title(),
+        qt_palette=qt_palette,
+        css_vars=css_vars,
+        structure=structure_css(layout, fonts, c),
+    )
 
 
 def _theme_from_raw(raw: dict[str, Any], default_id: str) -> Theme:
@@ -202,8 +259,6 @@ def _theme_from_raw(raw: dict[str, Any], default_id: str) -> Theme:
     explicit ``display_name`` in the file is honoured (so editor-generated
     themes keep their exact name); otherwise it is derived from the id.
     """
-    palettes = _palettes()
-
     layout_id = raw.get("layout_name") or default_id
     display_name = (
         raw.get("display_name")
@@ -323,7 +378,7 @@ def _theme_from_raw(raw: dict[str, Any], default_id: str) -> Theme:
         "tok-at": accent_yellow,
     }
     css_vars.update(_heading_ramp(header_color, caption_color))
-    css_vars.update(_callout_vars(raw.get("callouts", {}), palettes))
+    css_vars.update(_callout_vars(raw.get("callouts", {})))
 
     # ---- Qt palette -------------------------------------------------
     qt_palette: dict[str, str] = {
@@ -505,13 +560,10 @@ def build_epyson(values: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_all_themes() -> dict[str, Theme]:
-    """Return every theme, keyed by id (bundled layouts + user themes)."""
+    """Return every theme, keyed by id (the identities + user themes)."""
     discovered: dict[str, Theme] = {}
-    for filename in _loader.list_bundled_layout_files():
-        try:
-            theme = load_layout_theme(filename)
-        except (json.JSONDecodeError, OSError, KeyError):
-            continue
+    for layout_id in docs_bridge.list_layouts():
+        theme = theme_from_identity(docs_bridge.load_identity(layout_id))
         discovered[theme.id] = theme
 
     # User-generated themes (override bundled ids of the same name).

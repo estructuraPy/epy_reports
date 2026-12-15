@@ -313,3 +313,26 @@ def test_the_bridge_never_names_the_engine_itself() -> None:
     source = inspect.getsource(docs_bridge)
     assert "import epy_docs" not in source
     assert "DocumentWriter" not in source
+
+
+def test_the_page_formats_are_the_composed_profiles_of_the_owner():
+    """The standard page comes first, then every composed profile."""
+    assert docs_bridge.list_page_formats() == [
+        "standard", "comic", "letter", "magazine", "memo", "quotation",
+    ]
+
+
+def test_a_composed_page_format_loads_and_the_standard_page_refuses():
+    """Loading reads the owner's profile; the standard page has none."""
+    memo = docs_bridge.load_page_format("memo")
+    assert memo["composition"]["mode"] == "form"
+    with pytest.raises(ValueError, match="no composition"):
+        docs_bridge.load_page_format("standard")
+
+
+def test_the_identity_carries_the_layout_and_resolved_font_files():
+    """An identity holds the owner's layout and a file per font face."""
+    identity = docs_bridge.load_identity("handwritten")
+    assert identity.layout_id == "handwritten"
+    assert identity.layout["layout_id"] == "handwritten"
+    assert identity.fonts["table"].faces
