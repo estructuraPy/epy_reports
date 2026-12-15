@@ -75,7 +75,7 @@ def _read_pyproject_version() -> str:
 PKG_NAME = "epy-reports"
 PKG_VERSION = _read_pyproject_version()
 PKG_ARCH = "all"
-MAINTAINER = "Ing. Angel Navarro-Mora M.Sc. <102553393+ingahnavarro@users.noreply.github.com>"
+MAINTAINER = "Ing. Angel Navarro-Mora M.Sc. <noreply@example.com>"
 DESCRIPTION_SHORT = "Quarto/Markdown editor with live preview and PDF/DOCX export"
 DESCRIPTION_LONG = """\
  epy_reports is a desktop Markdown and Quarto (.qmd) editor built with PySide6.

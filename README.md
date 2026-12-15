@@ -60,7 +60,7 @@ simply disabled (greyed out with a tooltip) and **every other feature of the
 editor works normally**.
 
 For licensing and access to the epy_docs backend contact
-[102553393+ingahnavarro@users.noreply.github.com](mailto:102553393+ingahnavarro@users.noreply.github.com).
+the [ANM Ingeniería website](https://www.anmingenieria.com/).
 
 **Requirements (licensed users):** `epy_docs >= 0.2.0` and Quarto installed.
 

@@ -3,10 +3,10 @@ name = "epy_reports"
 dynamic = ["version"]
 description = "Markdown report editor with live preview and one-click PDF export."
 authors = [
-    { name = "Ing. Angel Navarro-Mora M.Sc.", email = "102553393+ingahnavarro@users.noreply.github.com" },
+    { name = "Ing. Angel Navarro-Mora M.Sc." },
 ]
 maintainers = [
-    { name = "ANM Ingeniería", email = "102553393+ingahnavarro@users.noreply.github.com" },
+    { name = "ANM Ingeniería" },
 ]
 license = {text = "MIT"}
 classifiers = [
