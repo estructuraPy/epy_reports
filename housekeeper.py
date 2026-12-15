@@ -72,10 +72,6 @@ PACKAGING_DIR = ("epy_suite_connect", "_packaging")  # suite tooling, outside th
 # Test files that mirror something that is not a module under src/.
 NON_MODULE_TESTS = {
     "test_housekeeper.py": "housekeeper.py at the repository root",
-    "test_dead_imports.py": "every module of the package (import-graph census)",
-    "test_i18n_coverage.py": "the translation catalogs against every user-facing string",
-    "test_pdf_stamp_call_sites.py": "the PDF export call sites across the package",
-    "test_packaging_tools.py": "the packaging_tools/ folder at the repository root",
 }
 
 # Suite-wide layout DNA (SPEC_estructura_estandar_2026-12-14.md): level 0 is
@@ -252,6 +248,8 @@ def audit_faithful_mirror(lib_root: Path) -> list[str]:
                 continue
             if test.parent == tests and test.name in NON_MODULE_TESTS:
                 continue
+            if test.relative_to(tests).parts[:2] == PACKAGING_DIR:
+                continue  # suite tooling gates, outside the mirror on both sides
             violations.append(f"{test.relative_to(lib_root).as_posix()} mirrors no module")
     return violations
 
