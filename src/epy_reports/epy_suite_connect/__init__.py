@@ -41,4 +41,4 @@ __all__ = [
     "register",
     "unregister",
 ]
-from ._studio.versions import content, diff, restore, version_diff, versions
+from ._studio import content, diff, restore, version_diff, versions

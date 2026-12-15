@@ -13,7 +13,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from epy_export import ORGANIZATION, apply_chrome
-from epy_export.epy_suite_connect import format_ids, identity_ids
+from epy_export.epy_suite_connect import (
+    appearance_label,
+    delete_template,
+    format_ids,
+    identity_ids,
+    list_templates,
+    load_template,
+    save_template,
+)
+from epy_export.epy_suite_connect import (
+    bibtex as bib,
+)
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
@@ -37,7 +48,6 @@ from PySide6.QtWidgets import (
 )
 
 from epy_reports._core import _i18n as i18n
-from epy_reports._core._export import _bib as bib
 from epy_reports._core._export import _snippets as snippets
 from epy_reports._core._export import _themes as themes
 from epy_reports._core._export._renderer import export_docx, render_markdown
@@ -1021,7 +1031,12 @@ class MarkdownWindow(QMainWindow):
         if persist:
             self._settings.setValue("page_format", format_id)
             self.statusBar().showMessage(
-                i18n.tr("Page format: {name}").format(name=format_id), 2000
+                i18n.tr("Page format: {name}").format(
+                    name=appearance_label(
+                        "format", format_id, i18n.current_language()
+                    )
+                ),
+                2000,
             )
 
     def _refresh_document_theme(self) -> None:
@@ -1338,13 +1353,9 @@ class MarkdownWindow(QMainWindow):
 
     def _populate_apply_template_menu(self) -> None:
         """Rebuild the Apply-template submenu from disk."""
-        from epy_reports._core._export import (
-            _templates as templates,  # noqa: PLC0415
-        )
-
         menu = self.apply_template_menu
         menu.clear()
-        names = templates.list_templates()
+        names = list_templates(APP_NAME)
         if not names:
             placeholder = menu.addAction("(no templates saved)")
             placeholder.setEnabled(False)
@@ -1357,13 +1368,9 @@ class MarkdownWindow(QMainWindow):
 
     def _populate_delete_template_menu(self) -> None:
         """Rebuild the Delete-template submenu from disk."""
-        from epy_reports._core._export import (
-            _templates as templates,  # noqa: PLC0415
-        )
-
         menu = self.delete_template_menu
         menu.clear()
-        names = templates.list_templates()
+        names = list_templates(APP_NAME)
         if not names:
             placeholder = menu.addAction("(no templates saved)")
             placeholder.setEnabled(False)
@@ -1377,10 +1384,6 @@ class MarkdownWindow(QMainWindow):
     def _save_template(self) -> None:
         """Capture current config and save it under a chosen name."""
         from PySide6.QtWidgets import QInputDialog  # noqa: PLC0415
-
-        from epy_reports._core._export import (
-            _templates as templates,  # noqa: PLC0415
-        )
 
         name, ok = QInputDialog.getText(
             self, "Save template", "Template name:"
@@ -1405,7 +1408,7 @@ class MarkdownWindow(QMainWindow):
             "logo": meta.get("logo", ""),
         }
         try:
-            templates.save_template(name, data)
+            save_template(APP_NAME, name, data)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, APP_NAME, str(exc))
             return
@@ -1418,12 +1421,8 @@ class MarkdownWindow(QMainWindow):
 
     def _apply_template(self, name: str) -> None:
         """Apply a saved template: theme, page format + front-matter keys."""
-        from epy_reports._core._export import (
-            _templates as templates,  # noqa: PLC0415
-        )
-
         try:
-            tpl = templates.load_template(name)
+            tpl = load_template(APP_NAME, name)
         except (OSError, FileNotFoundError, ValueError) as exc:
             QMessageBox.warning(self, APP_NAME, str(exc))
             return
@@ -1488,10 +1487,6 @@ class MarkdownWindow(QMainWindow):
 
     def _delete_template(self, name: str) -> None:
         """Delete a saved template after confirmation."""
-        from epy_reports._core._export import (
-            _templates as templates,  # noqa: PLC0415
-        )
-
         choice = QMessageBox.question(
             self,
             i18n.tr("Delete template"),
@@ -1502,7 +1497,7 @@ class MarkdownWindow(QMainWindow):
         )
         if choice != QMessageBox.StandardButton.Yes:
             return
-        templates.delete_template(name)
+        delete_template(APP_NAME, name)
         self.statusBar().showMessage(
             i18n.tr("Deleted template: {name}").format(name=name), 3000
         )

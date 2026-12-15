@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from epy_export.epy_suite_connect import bibtex as bib
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
@@ -15,7 +16,6 @@ from PySide6.QtWidgets import (
 )
 
 from epy_reports._core import _i18n as i18n
-from epy_reports._core._export._bib import BibEntry
 from epy_reports._core._export._snippets import KIND_DESCRIPTIONS, Label
 
 CITE_DESCRIPTION = "Citation"
@@ -28,11 +28,11 @@ class CrossRefDialog(QDialog):
         self,
         labels: list[Label],
         parent: QWidget | None = None,
-        bib_lookup: dict[str, BibEntry] | None = None,
+        bib_lookup: dict[str, bib.BibEntry] | None = None,
     ) -> None:
         """Show ``labels`` in a filterable list.
 
-        ``bib_lookup`` maps citation keys to :class:`BibEntry` so the
+        ``bib_lookup`` maps citation keys to :class:`bib.BibEntry` so the
         dialog can show the author / year / title next to ``@key``.
         """
         super().__init__(parent)

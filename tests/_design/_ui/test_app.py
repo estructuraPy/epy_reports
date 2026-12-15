@@ -9,12 +9,21 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from epy_export.epy_suite_connect import (
+    list_templates as _tpl_list_templates,
+)
+from epy_export.epy_suite_connect import (
+    load_template as _tpl_load_template,
+)
+from epy_export.epy_suite_connect import (
+    save_template as _tpl_save_template,
+)
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from epy_reports._core import _i18n as i18n
 from epy_reports._design._ui import app as app_mod
-from epy_reports._design._ui.app import MarkdownWindow
+from epy_reports._design._ui.app import APP_NAME, MarkdownWindow
 from epy_reports._design._ui.appearance_dialog import AppearanceDialog
 from epy_reports._design._ui.tab import MarkdownTab
 from epy_reports.epy_suite_connect._adapters.docs_bridge import STANDARD_FORMAT
@@ -26,6 +35,10 @@ else:
 
 
 _app: QApplication | None = None
+
+_DOOR_BASE = (
+    "epy_export._core._files._templates._config_base_dir"
+)
 
 
 @pytest.fixture(scope="module")
@@ -73,6 +86,10 @@ def _teardown_window(win, qapp) -> None:
 
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     qapp.processEvents()
+
+_DOOR_BASE = (
+    "epy_export._core._files._templates._config_base_dir"
+)
 
 
 @pytest.fixture
@@ -370,10 +387,9 @@ def test_sync_language_menu_checks_active(window):
 
 def test_save_and_apply_template(window, tmp_path, monkeypatch):
     """A saved template round-trips through apply (theme + front matter)."""
-    from epy_reports._core._export import _templates as templates
 
     base = tmp_path / "templates"
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: base)
+    monkeypatch.setattr(_DOOR_BASE, lambda app: base)
 
     tab = window._new_tab()
     tab.editor.setPlainText(
@@ -384,7 +400,7 @@ def test_save_and_apply_template(window, tmp_path, monkeypatch):
         return_value=("House Style", True),
     ):
         window._save_template()
-    assert "House Style" in templates.list_templates(base_dir=base)
+    assert "House Style" in _tpl_list_templates(APP_NAME, base_dir=base)
 
     # Apply onto a fresh, bare buffer.
     fresh = window._new_tab()
@@ -396,18 +412,17 @@ def test_save_and_apply_template(window, tmp_path, monkeypatch):
 
 def test_delete_template_confirmed(window, tmp_path, monkeypatch):
     """A confirmed delete removes the template file."""
-    from epy_reports._core._export import _templates as templates
 
     base = tmp_path / "templates"
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: base)
-    templates.save_template("Temp", {"theme": "corporate"}, base_dir=base)
+    monkeypatch.setattr(_DOOR_BASE, lambda app: base)
+    _tpl_save_template(APP_NAME, "Temp", {"theme": "corporate"}, base_dir=base)
 
     with patch.object(
         QMessageBox, "question",
         return_value=QMessageBox.StandardButton.Yes,
     ):
         window._delete_template("Temp")
-    assert templates.list_templates(base_dir=base) == []
+    assert _tpl_list_templates(APP_NAME, base_dir=base) == []
 
 
 # ---------------------------------------------------------------------------
@@ -1209,11 +1224,11 @@ def test_the_window_starts_on_the_stored_choices(qapp, monkeypatch):
 
 
 def test_apply_template_with_an_unknown_theme_warns(window):
-    from epy_reports._core._export import _templates as templates
 
     before = window._current_theme.id
-    with patch.object(
-        templates, "load_template", return_value={"theme": "ghost-theme"}
+    with patch(
+        "epy_reports._design._ui.app.load_template",
+        return_value={"theme": "ghost-theme"},
     ), patch.object(app_mod.QMessageBox, "warning") as warn:
         window._apply_template("ghost")
     warn.assert_called_once()
@@ -1232,10 +1247,9 @@ def test_a_template_stores_and_restores_the_page_format(
     window, tmp_path, monkeypatch
 ):
     """Saving stores the page format; applying puts it back."""
-    from epy_reports._core._export import _templates as templates
 
     base = tmp_path / "templates"
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: base)
+    monkeypatch.setattr(_DOOR_BASE, lambda app: base)
     chosen = _composed_format()
     window._apply_page_format(chosen, persist=False)
     with patch(
@@ -1243,7 +1257,7 @@ def test_a_template_stores_and_restores_the_page_format(
         return_value=("Laid out", True),
     ):
         window._save_template()
-    assert templates.load_template("Laid out", base_dir=base)[
+    assert _tpl_load_template(APP_NAME, "Laid out", base_dir=base)[
         "page_format"
     ] == chosen
 
@@ -1255,11 +1269,11 @@ def test_a_template_stores_and_restores_the_page_format(
 
 def test_apply_template_with_an_unknown_page_format_warns(window):
     """An id the catalogue lacks is reported and the format stays."""
-    from epy_reports._core._export import _templates as templates
 
     before = window._page_format
-    with patch.object(
-        templates, "load_template", return_value={"page_format": "ghost-fmt"}
+    with patch(
+        "epy_reports._design._ui.app.load_template",
+        return_value={"page_format": "ghost-fmt"},
     ), patch.object(app_mod.QMessageBox, "warning") as warn:
         window._apply_template("ghost")
     warn.assert_called_once()
@@ -1269,13 +1283,10 @@ def test_apply_template_with_an_unknown_page_format_warns(window):
 
 def test_apply_template_without_a_page_format_keeps_the_current_one(window):
     """A template from before the page format existed leaves it alone."""
-    from epy_reports._core._export import _templates as templates
 
     chosen = _composed_format()
     window._apply_page_format(chosen, persist=False)
-    with patch.object(
-        templates,
-        "load_template",
+    with patch("epy_reports._design._ui.app.load_template",
         return_value={"theme": window._current_theme.id},
     ), patch.object(app_mod.QMessageBox, "warning") as warn:
         window._apply_template("old")
@@ -1459,10 +1470,9 @@ def test_delete_custom_theme_confirmed_removes_it(
 def test_populate_apply_template_menu_lists_saved_templates(
     window, tmp_path, monkeypatch
 ):
-    from epy_reports._core._export import _templates as templates
 
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: tmp_path)
-    templates.save_template("My Template", {"theme": "corporate"})
+    monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
+    _tpl_save_template(APP_NAME, "My Template", {"theme": "corporate"})
     window._build_templates_menu()
     window._populate_apply_template_menu()
     texts = [a.text() for a in window.apply_template_menu.actions()]
@@ -1472,9 +1482,8 @@ def test_populate_apply_template_menu_lists_saved_templates(
 def test_populate_apply_template_menu_empty_shows_placeholder(
     window, tmp_path, monkeypatch
 ):
-    from epy_reports._core._export import _templates as templates
 
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: tmp_path)
+    monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
     window._build_templates_menu()
     window._populate_apply_template_menu()
     texts = [a.text() for a in window.apply_template_menu.actions()]
@@ -1484,10 +1493,9 @@ def test_populate_apply_template_menu_empty_shows_placeholder(
 def test_populate_delete_template_menu_lists_saved_templates(
     window, tmp_path, monkeypatch
 ):
-    from epy_reports._core._export import _templates as templates
 
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: tmp_path)
-    templates.save_template("Deletable", {"theme": "corporate"})
+    monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
+    _tpl_save_template(APP_NAME, "Deletable", {"theme": "corporate"})
     window._build_templates_menu()
     window._populate_delete_template_menu()
     texts = [a.text() for a in window.delete_template_menu.actions()]
@@ -1497,9 +1505,8 @@ def test_populate_delete_template_menu_lists_saved_templates(
 def test_populate_delete_template_menu_empty_shows_placeholder(
     window, tmp_path, monkeypatch
 ):
-    from epy_reports._core._export import _templates as templates
 
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: tmp_path)
+    monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
     window._build_templates_menu()
     window._populate_delete_template_menu()
     texts = [a.text() for a in window.delete_template_menu.actions()]
@@ -1507,26 +1514,23 @@ def test_populate_delete_template_menu_empty_shows_placeholder(
 
 
 def test_save_template_cancelled_saves_nothing(window, tmp_path, monkeypatch):
-    from epy_reports._core._export import _templates as templates
 
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: tmp_path)
+    monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
     with patch(
         "PySide6.QtWidgets.QInputDialog.getText",
         return_value=("", False),
     ):
         window._save_template()
-    assert templates.list_templates() == []
+    assert _tpl_list_templates(APP_NAME) == []
 
 
 def test_save_template_failure_warns(window, tmp_path, monkeypatch):
-    from epy_reports._core._export import _templates as templates
 
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: tmp_path)
+    monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
     with patch(
         "PySide6.QtWidgets.QInputDialog.getText",
         return_value=("Bad", True),
-    ), patch.object(
-        templates, "save_template",
+    ), patch("epy_reports._design._ui.app.save_template",
         side_effect=OSError("disk full"),
     ), patch.object(app_mod.QMessageBox, "warning") as warn:
         window._save_template()
@@ -1534,10 +1538,8 @@ def test_save_template_failure_warns(window, tmp_path, monkeypatch):
 
 
 def test_apply_template_load_failure_warns(window, monkeypatch):
-    from epy_reports._core._export import _templates as templates
 
-    with patch.object(
-        templates, "load_template",
+    with patch("epy_reports._design._ui.app.load_template",
         side_effect=FileNotFoundError("no such template"),
     ), patch.object(app_mod.QMessageBox, "warning") as warn:
         window._apply_template("ghost")
@@ -1545,10 +1547,9 @@ def test_apply_template_load_failure_warns(window, monkeypatch):
 
 
 def test_apply_template_noop_without_a_tab(window, tmp_path, monkeypatch):
-    from epy_reports._core._export import _templates as templates
 
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: tmp_path)
-    templates.save_template("NoTab", {"theme": "corporate"})
+    monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
+    _tpl_save_template(APP_NAME, "NoTab", {"theme": "corporate"})
     _close_every_tab(window)
     window._apply_template("NoTab")  # must not raise past the theme switch
 
@@ -1556,10 +1557,10 @@ def test_apply_template_noop_without_a_tab(window, tmp_path, monkeypatch):
 def test_apply_template_writes_header_as_raw_flow_sequence(
     window, tmp_path, monkeypatch
 ):
-    from epy_reports._core._export import _templates as templates
 
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: tmp_path)
-    templates.save_template(
+    monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
+    _tpl_save_template(
+        APP_NAME,
         "WithHeader", {"theme": "corporate", "header": '["Left", "Right"]'}
     )
     tab = window._new_tab()
@@ -1569,16 +1570,15 @@ def test_apply_template_writes_header_as_raw_flow_sequence(
 
 
 def test_delete_template_declined_keeps_it(window, tmp_path, monkeypatch):
-    from epy_reports._core._export import _templates as templates
 
-    monkeypatch.setattr(templates, "_config_base_dir", lambda: tmp_path)
-    templates.save_template("Keep", {"theme": "corporate"})
+    monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
+    _tpl_save_template(APP_NAME, "Keep", {"theme": "corporate"})
     with patch.object(
         QMessageBox, "question",
         return_value=QMessageBox.StandardButton.No,
     ):
         window._delete_template("Keep")
-    assert "Keep" in templates.list_templates()
+    assert "Keep" in _tpl_list_templates(APP_NAME)
 
 
 # ---------------------------------------------------------------------------
@@ -2430,7 +2430,7 @@ def test_edit_document_properties_localizes_an_absolute_logo(
 def test_new_bib_entry_accepted_appends_and_refreshes_menu(
     window, tmp_path
 ):
-    from epy_reports._core._export._bib import BibEntryDraft
+    from epy_export.epy_suite_connect import bibtex as bib  # noqa: PLC0415
 
     doc = tmp_path / "doc.md"
     doc.write_text("# Doc\n", encoding="utf-8")
@@ -2440,7 +2440,7 @@ def test_new_bib_entry_accepted_appends_and_refreshes_menu(
     bib_file.write_text("@misc{old, title={Old}}\n", encoding="utf-8")
     tab.link_bibliography(bib_file)
 
-    draft = BibEntryDraft(type="misc", key="new2024", title="New Entry")
+    draft = bib.BibEntryDraft(type="misc", key="new2024", title="New Entry")
 
     class _FakeBibDialog:
         DialogCode = QDialog.DialogCode
@@ -3169,7 +3169,7 @@ def test_show_about_execs_dialog(window):
 
 def test_new_bib_entry_appends_to_linked_file(window, tmp_path):
     """Accepting the bib dialog appends the draft to the linked file."""
-    from epy_reports._core._export._bib import BibEntryDraft
+    from epy_export.epy_suite_connect import bibtex as bib  # noqa: PLC0415
 
     doc = tmp_path / "doc.md"
     doc.write_text("# Doc\n", encoding="utf-8")
@@ -3178,7 +3178,7 @@ def test_new_bib_entry_appends_to_linked_file(window, tmp_path):
     bib_file = tmp_path / "refs.bib"
     tab.link_bibliography(bib_file)
 
-    draft = BibEntryDraft(
+    draft = bib.BibEntryDraft(
         type="misc", key="newkey", title="A note",
     )
 

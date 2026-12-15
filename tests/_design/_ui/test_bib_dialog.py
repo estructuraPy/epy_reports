@@ -52,11 +52,11 @@ def test_build_draft_reflects_field_edits(qapp):
 
 
 def test_build_bibtex_matches_serialize_draft(qapp):
-    from epy_reports._core._export._bib import serialize_draft
+    from epy_export.epy_suite_connect import bibtex as bib  # noqa: PLC0415
 
     dlg = BibEntryDialog(default_type="misc")
     dlg._field_edits["title"].setText("A Paper Title")
-    assert dlg.build_bibtex() == serialize_draft(dlg.build_draft())
+    assert dlg.build_bibtex() == bib.serialize_draft(dlg.build_draft())
 
 
 def test_key_autosuggested_from_author_and_year(qapp):

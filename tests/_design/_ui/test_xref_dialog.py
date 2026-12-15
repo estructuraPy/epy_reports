@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
+from epy_export.epy_suite_connect import bibtex as bib
 from PySide6.QtWidgets import QApplication
 
-from epy_reports._core._export._bib import BibEntry
 from epy_reports._core._export._snippets import Label
 from epy_reports._design._ui.xref_dialog import CrossRefDialog
 
@@ -81,7 +81,7 @@ def test_citation_labels_use_bib_lookup(qapp):
     """A cite label renders its bibliography short label."""
     labels = [Label(kind="cite", name="smith2020")]
     lookup = {
-        "smith2020": BibEntry(
+        "smith2020": bib.BibEntry(
             key="smith2020", type="article",
             title="On X", author="Smith, J", year="2020",
         )

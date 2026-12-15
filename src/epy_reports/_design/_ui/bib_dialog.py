@@ -6,13 +6,14 @@ citation key (``familyYYYY``) is filled in from author and year unless
 the user has already typed something different.
 
 The dialog only produces a
-:class:`~epy_reports._core._export._bib.BibEntryDraft`; the
+:class:`~epy_export.epy_suite_connect.bibtex.BibEntryDraft`; the
 caller decides where to write it (typically by appending to the
 ``bibliography:`` file linked from the document's YAML).
 """
 
 from __future__ import annotations
 
+from epy_export.epy_suite_connect import bibtex as bib
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
@@ -32,13 +33,6 @@ from PySide6.QtWidgets import (
 )
 
 from epy_reports._core import _i18n as i18n
-from epy_reports._core._export._bib import (
-    ENTRY_TYPES,
-    REQUIRED_FIELDS,
-    BibEntryDraft,
-    serialize_draft,
-    suggest_key,
-)
 
 # Field name → human-readable label shown in the form.
 _LABELS: dict[str, str] = {
@@ -84,7 +78,7 @@ class BibEntryDialog(QDialog):
     """Modal dialog to compose a new BibTeX entry.
 
     Exposes :meth:`build_draft` returning a populated
-    :class:`BibEntryDraft` and :meth:`build_bibtex` returning the
+    :class:`bib.BibEntryDraft` and :meth:`build_bibtex` returning the
     serialized snippet for inspection or direct insertion.
     """
 
@@ -110,9 +104,9 @@ class BibEntryDialog(QDialog):
 
         # Entry-type selector
         self.type_combo = QComboBox(self)
-        for entry_type in ENTRY_TYPES:
+        for entry_type in bib.ENTRY_TYPES:
             self.type_combo.addItem(entry_type)
-        if default_type in ENTRY_TYPES:
+        if default_type in bib.ENTRY_TYPES:
             self.type_combo.setCurrentText(default_type)
         self.type_combo.currentTextChanged.connect(self._on_type_changed)
 
@@ -197,22 +191,22 @@ class BibEntryDialog(QDialog):
 
     # ----------------------------------------------------- Field model
 
-    def build_draft(self) -> BibEntryDraft:
-        """Snapshot the dialog into a :class:`BibEntryDraft`."""
-        draft = BibEntryDraft(type=self.type_combo.currentText())
+    def build_draft(self) -> bib.BibEntryDraft:
+        """Snapshot the dialog into a :class:`bib.BibEntryDraft`."""
+        draft = bib.BibEntryDraft(type=self.type_combo.currentText())
         for name, edit in self._field_edits.items():
             setattr(draft, name, edit.text().strip())
         return draft
 
     def build_bibtex(self) -> str:
         """Return the canonical BibTeX text for the current draft."""
-        return serialize_draft(self.build_draft())
+        return bib.serialize_draft(self.build_draft())
 
     # ----------------------------------------------------- Reactions
 
     def _on_type_changed(self, entry_type: str) -> None:
         """Update the required-fields hint and refresh the preview."""
-        required = REQUIRED_FIELDS.get(entry_type, ())
+        required = bib.REQUIRED_FIELDS.get(entry_type, ())
         if required:
             joined = ", ".join(required)
             self.required_label.setText(
@@ -236,7 +230,7 @@ class BibEntryDialog(QDialog):
             return
         author = self._field_edits["author"].text()
         year = self._field_edits["year"].text()
-        suggestion = suggest_key(author, year)
+        suggestion = bib.suggest_key(author, year)
         if suggestion:
             self._field_edits["key"].setText(suggestion)
 
