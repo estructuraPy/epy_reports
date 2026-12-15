@@ -1221,6 +1221,68 @@ def test_apply_template_with_an_unknown_theme_warns(window):
     assert window._current_theme.id == before
 
 
+def _composed_format():
+    """Return a published page format that is not the standard page."""
+    from epy_export.epy_suite_connect import format_ids
+
+    return next(f for f in format_ids() if f != STANDARD_FORMAT)
+
+
+def test_a_template_stores_and_restores_the_page_format(
+    window, tmp_path, monkeypatch
+):
+    """Saving stores the page format; applying puts it back."""
+    from epy_reports._core._export import _templates as templates
+
+    base = tmp_path / "templates"
+    monkeypatch.setattr(templates, "_config_base_dir", lambda: base)
+    chosen = _composed_format()
+    window._apply_page_format(chosen, persist=False)
+    with patch(
+        "PySide6.QtWidgets.QInputDialog.getText",
+        return_value=("Laid out", True),
+    ):
+        window._save_template()
+    assert templates.load_template("Laid out", base_dir=base)[
+        "page_format"
+    ] == chosen
+
+    window._apply_page_format(STANDARD_FORMAT, persist=False)
+    window._apply_template("Laid out")
+    assert window._page_format == chosen
+    assert window._settings.value("page_format") == chosen
+
+
+def test_apply_template_with_an_unknown_page_format_warns(window):
+    """An id the catalogue lacks is reported and the format stays."""
+    from epy_reports._core._export import _templates as templates
+
+    before = window._page_format
+    with patch.object(
+        templates, "load_template", return_value={"page_format": "ghost-fmt"}
+    ), patch.object(app_mod.QMessageBox, "warning") as warn:
+        window._apply_template("ghost")
+    warn.assert_called_once()
+    assert "ghost-fmt" in warn.call_args.args[2]
+    assert window._page_format == before
+
+
+def test_apply_template_without_a_page_format_keeps_the_current_one(window):
+    """A template from before the page format existed leaves it alone."""
+    from epy_reports._core._export import _templates as templates
+
+    chosen = _composed_format()
+    window._apply_page_format(chosen, persist=False)
+    with patch.object(
+        templates,
+        "load_template",
+        return_value={"theme": window._current_theme.id},
+    ), patch.object(app_mod.QMessageBox, "warning") as warn:
+        window._apply_template("old")
+    warn.assert_not_called()
+    assert window._page_format == chosen
+
+
 def test_open_design_block_picker_inserts_the_chosen_block(window):
     tab = window._new_tab()
     tab.editor.setPlainText("")

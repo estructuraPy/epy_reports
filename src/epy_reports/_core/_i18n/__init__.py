@@ -287,6 +287,7 @@ _ES: dict[str, str] = {
     "Choose an identity:": "Elija una identidad:",
     "Choose a page format:": "Elija un formato de página:",
     "Page format: {name}": "Formato de página: {name}",
+    "Unknown page format: {name}": "Formato de página desconocido: {name}",
     # --- Document properties dialog ---
     "Title block": "Bloque de título",
     "Cover page": "Portada",

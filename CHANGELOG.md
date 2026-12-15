@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (pens, rule mode, header, stripe, table font), callout style, and, through
   the new `page_format` (`Report(page_format=...)`, `themes.with_format`), the
   composition of `magazine`, `comic`, `letter`, `memo` and `quotation`.
+- **The identity stylesheet is `epy_export`'s.** `theme.structure` and
+  `themes.with_format` now call `identity_css(identity_id, format_id)` from the
+  `epy_export` door; the local translation (`_core/_export/_identity.py`,
+  `structure_css`, `format_css`, `IdentityStructureError`) and
+  `docs_bridge.load_page_format` are deleted. Visible differences: numbered
+  headings, identity body font and page colour, mono code on a filled block,
+  identity link colour, bold padded callout titles, and the `@page` margins.
+- Saved templates store and restore the page format with the identity; an
+  unknown format warns like an unknown theme.
 - Personal email addresses removed from package metadata, the About dialog
   and the documentation; the project URL is shown instead.
 

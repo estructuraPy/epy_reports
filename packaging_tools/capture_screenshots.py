@@ -95,15 +95,21 @@ def grab(app: QApplication, win: MarkdownWindow, name: str) -> None:
           f"{path.stat().st_size:,} B")
 
 
-def main() -> int:
-    """Boot the window off-screen and refresh the editor screenshots."""
+def main(identity_id: str | None = None) -> int:
+    """Boot the window off-screen and refresh the editor screenshots.
+
+    Args:
+        identity_id: The identity to photograph; ``None`` takes the first
+            one ePy Docs publishes.
+    """
     instance = QApplication.instance()
     if isinstance(instance, QApplication):
         app = instance
     else:
         app = QApplication(sys.argv)
-    themes.apply_palette(app, themes.get("corporate"))
-    app.setStyleSheet(themes.qss_for(themes.get("corporate")))
+    theme = themes.get(themes.first_id() if identity_id is None else identity_id)
+    themes.apply_palette(app, theme)
+    app.setStyleSheet(themes.qss_for(theme))
 
     win = MarkdownWindow()
     win.resize(1280, 800)
@@ -111,7 +117,7 @@ def main() -> int:
     tab = win._current_tab()
     if tab is not None:
         tab.set_initial_text(DEMO_DOC, path=None)
-        tab.set_theme_css(document_css(themes.get("corporate")))
+        tab.set_theme_css(document_css(theme))
     win.show()
     # The window restores the user's saved UI language from QSettings; force
     # English for the canonical shot before switching to Spanish.

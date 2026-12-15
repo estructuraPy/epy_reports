@@ -315,14 +315,6 @@ def test_the_bridge_never_names_the_engine_itself() -> None:
     assert "DocumentWriter" not in source
 
 
-def test_a_composed_page_format_loads_and_the_standard_page_refuses():
-    """Loading reads the owner's profile; the standard page has none."""
-    memo = docs_bridge.load_page_format("memo")
-    assert memo["composition"]["mode"] == "form"
-    with pytest.raises(ValueError, match="no composition"):
-        docs_bridge.load_page_format(docs_bridge.STANDARD_FORMAT)
-
-
 def test_the_identity_carries_the_layout_and_resolved_font_files():
     """An identity holds the owner's layout and a file per font face."""
     identity = docs_bridge.load_identity("handwritten")

@@ -18,7 +18,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from epy_reports._core._export._identity import structure_css
+from epy_export.epy_suite_connect import identity_css
+
 from epy_reports._core._export._themes_base import Theme
 from epy_reports._core._loaders import _loader
 from epy_reports.epy_suite_connect._adapters import docs_bridge
@@ -248,7 +249,7 @@ def theme_from_identity(identity: docs_bridge.LayoutIdentity) -> Theme:
         display_name=identity.layout_id.replace("-", " ").title(),
         qt_palette=qt_palette,
         css_vars=css_vars,
-        structure=structure_css(layout, fonts, c),
+        structure=identity_css(identity.layout_id),
     )
 
 

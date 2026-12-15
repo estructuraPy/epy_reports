@@ -1395,6 +1395,7 @@ class MarkdownWindow(QMainWindow):
         )
         data = {
             "theme": self._current_theme.id,
+            "page_format": self._page_format,
             "csl": meta.get("csl", ""),
             "header": meta.get("header", ""),
             "footer": meta.get("footer", ""),
@@ -1416,7 +1417,7 @@ class MarkdownWindow(QMainWindow):
         )
 
     def _apply_template(self, name: str) -> None:
-        """Apply a saved template: theme + front-matter keys."""
+        """Apply a saved template: theme, page format + front-matter keys."""
         from epy_reports._core._export import (
             _templates as templates,  # noqa: PLC0415
         )
@@ -1433,6 +1434,19 @@ class MarkdownWindow(QMainWindow):
                 self._apply_theme(theme_id)
             except themes.ThemeNotFoundError as exc:
                 QMessageBox.warning(self, APP_NAME, str(exc))
+
+        page_format = tpl.get("page_format")
+        if page_format:
+            if page_format in format_ids():
+                self._apply_page_format(page_format)
+            else:
+                QMessageBox.warning(
+                    self,
+                    APP_NAME,
+                    i18n.tr("Unknown page format: {name}").format(
+                        name=page_format
+                    ),
+                )
 
         tab = self._current_tab()
         if tab is None:

@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
+from epy_export.epy_suite_connect import (
+    AppearanceError,
+    format_ids,
+    identity_css,
+    identity_ids,
+)
 
 from epy_reports._core._export import _themes as themes
 from epy_reports.epy_suite_connect._adapters import docs_bridge
@@ -53,10 +61,40 @@ def test_with_format_standard_page_is_the_theme_itself():
     assert themes.with_format(theme, docs_bridge.STANDARD_FORMAT) is theme
 
 
-def test_with_format_appends_the_composition_in_the_identity_palette():
-    """A composed format extends the identity's structure."""
+@pytest.mark.parametrize("identity", identity_ids())
+def test_every_identity_theme_carries_the_door_stylesheet(identity):
+    """An identity's structure is what ``epy_export`` composes for it."""
+    assert themes.get(identity).structure == identity_css(identity)
+
+
+@pytest.mark.parametrize("format_id", [
+    f for f in format_ids() if f != docs_bridge.STANDARD_FORMAT
+])
+def test_with_format_is_the_door_composition_of_identity_and_format(format_id):
+    """A composed format replaces the structure with the door's sheet."""
     theme = themes.get("creative")
-    out = themes.with_format(theme, "magazine")
-    assert out.structure.startswith(theme.structure)
-    assert "column-count" in out.structure
+    out = themes.with_format(theme, format_id)
+    assert out.structure == identity_css("creative", format_id)
+    assert out.structure != theme.structure
+    assert "@page" in out.structure
     assert out.id == theme.id
+    assert out.css_vars == theme.css_vars
+
+
+def test_with_format_magazine_lays_the_body_out_in_columns():
+    """The magazine composition reaches the stylesheet."""
+    out = themes.with_format(themes.get("creative"), "magazine")
+    assert "column-count" in out.structure
+
+
+def test_with_format_unknown_format_raises_naming_the_catalogue():
+    """An id epy_docs does not publish is refused, not guessed."""
+    with pytest.raises(AppearanceError, match="unknown format 'nope'"):
+        themes.with_format(themes.get("creative"), "nope")
+
+
+def test_with_format_refuses_a_theme_that_is_no_identity():
+    """A custom theme has no identity to compose a format in."""
+    custom = dataclasses.replace(themes.get("creative"), id="my-own-theme")
+    with pytest.raises(AppearanceError, match="unknown identity"):
+        themes.with_format(custom, "magazine")

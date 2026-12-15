@@ -1,7 +1,8 @@
 """Named configuration templates (presets) persisted as JSON files.
 
-A template bundles a document's *appearance* settings — the visual theme
-plus the front-matter keys ``csl``, ``header``, ``footer``,
+A template bundles a document's *appearance* settings — the visual theme,
+the page format laid over it, plus the front-matter keys ``csl``,
+``header``, ``footer``,
 ``page-numbers``, ``page-size``, ``cover`` and ``logo`` — so a user can
 capture a house style (running header, footer, cover/logo, theme and page
 setup) once and re-apply it to any document. Document content such as the

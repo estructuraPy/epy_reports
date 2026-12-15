@@ -153,34 +153,6 @@ def load_identity(layout_id: str) -> LayoutIdentity:
     return LayoutIdentity(layout_id=layout_id, layout=layout, fonts=fonts)
 
 
-def load_page_format(format_id: str) -> Mapping[str, Any]:
-    """Read one composed page format (a document profile) from its owner.
-
-    Args:
-        format_id: A composed id from ``epy_export``'s ``format_ids``.
-
-    Returns:
-        The validated profile mapping.
-
-    Raises:
-        ValueError: When ``format_id`` is the standard page, which has no
-            composition to read.
-        BridgeUnavailableError: When ePy Docs cannot be reached.
-    """
-    if format_id == STANDARD_FORMAT:
-        raise ValueError(
-            "the standard page declares no composition to load"
-        )
-    return _identity_door().load_document_profile(format_id)
-
-
-def _identity_door() -> Any:
-    """Return the ePy Docs identity door, or raise naming what is missing."""
-    return load_backend(
-        IDENTITY_DOOR, why="read the page formats (document profiles)"
-    )
-
-
 def list_document_types() -> list[str]:
     """Return the document kinds the generic writer can build.
 

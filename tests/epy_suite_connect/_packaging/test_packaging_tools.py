@@ -601,6 +601,33 @@ class _FakeWindow:
         return _FakePixmap()
 
 
+class _StopError(Exception):
+    """Raised by a stub to end ``main`` once the theme is chosen."""
+
+
+@pytest.mark.parametrize("given", [None, "chosen-identity"])
+def test_capture_screenshots_takes_the_identity_from_the_argument_or_the_first_published(
+    monkeypatch, qapp, given
+):
+    from epy_reports._core._export import _themes as themes
+    from packaging_tools import capture_screenshots as cs
+
+    asked: list[str] = []
+
+    def _get(theme_id):
+        asked.append(theme_id)
+        return object()
+
+    def _stop(app, theme):
+        raise _StopError
+
+    monkeypatch.setattr(themes, "get", _get)
+    monkeypatch.setattr(themes, "apply_palette", _stop)
+    with pytest.raises(_StopError):
+        cs.main(given)
+    assert asked == [themes.first_id() if given is None else given]
+
+
 def test_capture_screenshots_trailer_bootstraps_a_fresh_qapplication(
     monkeypatch, tmp_path, capsys
 ):
