@@ -19,6 +19,9 @@ needs a display, before any toolkit loads.
 
 from __future__ import annotations
 
+from epy_reports.epy_suite_connect._studio._entry_points import (
+    __getattr__ as __getattr__,  # lazy ``Report``
+)
 from epy_reports.epy_suite_connect._studio._manifest import (
     StudioManifest,
     manifest,
@@ -30,6 +33,7 @@ from epy_reports.epy_suite_connect._studio._registration import (
 )
 
 __all__ = [
+    "Report",
     "version_diff",
     "content",
     "diff",
