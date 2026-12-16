@@ -37,17 +37,20 @@ _ES: dict[str, str] = {
     "Write": "Escribir",
     "Review": "Revisar",
     "Follow the report from source to export.":
-        "Siga el informe desde el origen hasta la exportacion.",
-    "Create or open a report; the editor and preview sit together.":
-        "Cree o abra un informe; el editor y la vista previa estan juntos.",
-    "Write the Markdown; the preview updates on the right.":
-        "Escriba el Markdown; la vista previa se actualiza a la derecha.",
-    "Insert figures, tables, equations, references and footnotes.":
-        "Inserte figuras, tablas, ecuaciones, referencias y notas.",
-    "Check the properties, references and page layout.":
-        "Revise las propiedades, las referencias y la maquetacion.",
-    "Export the finished report to PDF, DOCX or HTML.":
-        "Exporte el informe terminado a PDF, DOCX o HTML.",
+        "Siga el informe desde el origen hasta la exportación.",
+    "Start a new report here, or open one from the File menu.":
+        "Inicie un informe nuevo aquí o abra uno desde el menú Archivo.",
+    "Write the Markdown; the preview updates as you type.":
+        "Escriba el Markdown; la vista previa se actualiza mientras escribe.",
+    "Insert a figure now; tables, equations, references and notes "
+    "are in the Elements menu.":
+        "Inserte una figura ahora; tablas, ecuaciones, referencias y "
+        "notas están en el menú Elementos.",
+    "Fill in the document properties, then check references and layout.":
+        "Complete las propiedades del documento y revise referencias y "
+        "maquetación.",
+    "Export the report to PDF; DOCX and HTML are in the File menu.":
+        "Exporte el informe a PDF; DOCX y HTML están en el menú Archivo.",
     # --- top-level menus (with & accelerator) ---
     "&File": "&Archivo",
     "&Text": "&Texto",

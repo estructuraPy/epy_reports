@@ -2607,7 +2607,10 @@ def test_build_assistant_swallows_a_panel_construction_error(
 def test_assistant_context_is_empty_without_a_tab(window):
     """With every tab closed the context carries empty document fields."""
     _close_every_tab(window)
-    assert window._assistant_context() == {
+    context = window._assistant_context()
+    for key in ("steps", "stages", "current_step"):
+        context.pop(key)
+    assert context == {
         "title": "",
         "document": "",
         "selection": "",
@@ -2632,6 +2635,38 @@ def test_assistant_context_reports_the_active_document(
     assert "Hello world" in context["selection"]
     assert "\u2029" not in context["selection"]
     assert context["notes"] == str(tab.path)
+
+
+def test_assistant_context_carries_the_declared_guide(window, monkeypatch):
+    """The assistant gets the guide's own steps, stages and current step."""
+    from epy_reports._design._ui import app as _app
+
+    monkeypatch.setattr(i18n, "tr", lambda text: text)
+    context = window._assistant_context()
+    assert context["steps"] == list(_app._GUIDE_STEPS)  # noqa: SLF001
+    assert context["stages"] == list(_app._GUIDE_STAGES)  # noqa: SLF001
+    assert [title for title, _ in context["steps"]] == (
+        window.guide.step_names()
+    )
+    assert context["current_step"] == window.guide.current()
+
+
+def test_assistant_context_follows_the_current_step(window, monkeypatch):
+    """Moving through the guide moves the step the assistant is told."""
+    monkeypatch.setattr(window, "_current_tab", lambda: None)
+    for index in range(5):
+        window.guide.set_current(index)
+        assert window._assistant_context()["current_step"] == index
+
+
+def test_every_guide_step_is_translated_to_spanish():
+    """Each declared step and stage has its Spanish catalogue entry."""
+    from epy_reports._design._ui import app as _app
+
+    for title, hint in _app._GUIDE_STEPS:  # noqa: SLF001
+        assert title in i18n._ES and hint in i18n._ES  # noqa: SLF001
+    for _first, name in _app._GUIDE_STAGES:  # noqa: SLF001
+        assert name in i18n._ES  # noqa: SLF001
 
 
 def test_assistant_apply_refuses_without_a_tab(window):
