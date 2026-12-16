@@ -21,15 +21,11 @@ from typing import Any, cast
 import pypandoc
 
 from epy_reports._core._export._diagrams import (
-    diagram_engines,
-    expand_diagrams,
+    expand_owner_diagram_images,
     expand_owner_diagrams,
 )
 from epy_reports._core._export._media_export import (
-    collect_diagrams,
-    render_diagram_pngs,
     simplify_components_for_export,
-    substitute_diagram_images,
 )
 from epy_reports._core._export._plotly import (
     expand_plotly,
@@ -1299,8 +1295,6 @@ def export_docx(
     target: Path,
     base_dir: Path | None = None,
     reference_doc: Path | None = None,
-    *,
-    theme_css: str = "",
 ) -> None:
     """Convert Quarto/Pandoc Markdown ``source`` to a ``.docx`` file.
 
@@ -1322,24 +1316,29 @@ def export_docx(
             (fonts, colors, heading levels) Pandoc will copy into the
             output.  When ``None`` or when the file does not exist the
             export proceeds with Pandoc's default styles.
-        theme_css: Optional active-theme CSS (``--epy-*`` variables) used
-            to colour the rasterized Mermaid/nomnoml diagrams so they match
-            the document; empty renders them in the default palette.
+
+    Raises:
+        DiagramError: Naming the line of a diagram fence its owner refuses.
     """
     metadata = parse_front_matter(source)
     lang = _effective_lang(metadata)
 
-    # Word has no diagram engine and ignores the component CSS, so render
-    # each Mermaid/nomnoml diagram to a themed PNG (best-effort) and rewrite
-    # the design components into native Word structures before Pandoc runs.
+    # Word carries no HTML and ignores the component CSS, so each diagram
+    # is drawn to an image by its owner and the design components are
+    # rewritten into native Word structures before Pandoc runs.
     source_body = strip_front_matter(source)
     prepared = source_body
-    diag_tmp: Path | None = None
-    diagrams = collect_diagrams(source_body)
-    if diagrams:
-        diag_tmp = Path(tempfile.mkdtemp(prefix="epy_reports_docx_diag_"))
-        pngs = render_diagram_pngs(diagrams, diag_tmp, theme_css=theme_css)
-        prepared = substitute_diagram_images(prepared, pngs)
+    diag_tmp: Path | None = Path(
+        tempfile.mkdtemp(prefix="epy_reports_docx_diag_")
+    )
+    try:
+        prepared = expand_owner_diagram_images(prepared, lang, diag_tmp)
+    except ValueError:
+        shutil.rmtree(diag_tmp, ignore_errors=True)
+        raise
+    if not any(diag_tmp.iterdir()):
+        shutil.rmtree(diag_tmp, ignore_errors=True)
+        diag_tmp = None
     prepared = simplify_components_for_export(prepared)
     # Word has no WebGL/Plotly renderer — degrade each figure to its
     # fallback image, or a short note when none was declared.
@@ -1460,7 +1459,6 @@ def render_markdown(
     prepared = _resolve_crossrefs(prepared, lang=lang)
     prepared = inject_heading_ids(prepared)
     prepared = _expand_page_breaks(prepared)
-    prepared = expand_diagrams(prepared)
     prepared = expand_owner_diagrams(prepared, lang)
     # Static (PDF) export: WebGL canvases do not print reliably, so a
     # fence with a fallback= image degrades to that image; without one it
@@ -1494,7 +1492,6 @@ def render_markdown(
         page_size=page_size,
         for_export=for_export,
         continuous=continuous,
-        diagrams=frozenset(diagram_engines(source)),
         plotly=plotly_flag,
         embed_images=embed_images,
     )

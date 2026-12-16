@@ -419,15 +419,16 @@ classic academic convention. Insert them from *Elements ▸ Section break
 
 # Diagrams
 
-**Insert it:** *Elements ▸ Diagram ▸ Mermaid / nomnoml* drops a fenced code
-block you fill with the diagram source. Both engines read the active theme's
-colours, so a diagram always matches the document.
+**Insert it:** *Elements ▸ Insert diagram…* opens the shared dialog: pick a
+kind, edit its sample and the fenced block is inserted. The kinds are
+flowchart, gantt, mindmap, sequence, state, swimlane, timeline, tree, class,
+er and pie. Their owner, ePy Docs, draws them in the active theme's identity,
+so a diagram always matches the document.
 
-Fence the source with the engine name. **Mermaid** draws flowcharts,
-sequences and more:
+Fence the source with the kind name:
 
 ````markdown
-```mermaid
+```flowchart
 flowchart LR
     A[Load] --> B[Analyse]
     B --> C[Design]
@@ -435,33 +436,23 @@ flowchart LR
 ```
 ````
 
-```mermaid
+```flowchart
 flowchart LR
     A[Load] --> B[Analyse]
     B --> C[Design]
     C --> D[Report]
 ```
 
-**nomnoml** draws UML-style component diagrams:
-
-````markdown
-```nomnoml
-[Document] -> [Section]
-[Section] -> [Figure]
-[Section] -> [Table]
-```
-````
-
-```nomnoml
-[Document] -> [Section]
-[Section] -> [Figure]
-[Section] -> [Table]
-```
+A `mermaid` fence is read as the kind its source opens as. A plain top-down
+`graph TD` fits both a flowchart and a tree, so it is refused with both
+names: use the kind fence. UML class boxes, inheritance and composition are
+the `class` kind, written as a Mermaid `classDiagram`; a `nomnoml` fence is
+refused and says so.
 
 ::: {.callout-note title="Where they render"}
 Diagrams render in the live preview, the HTML export and the PDF, and the
-Word (.docx) export rasterizes each one to a themed image so the document
-keeps the picture.
+Word (.docx) export writes each one as an image so the document keeps the
+picture.
 :::
 
 # Design components

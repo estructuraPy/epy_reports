@@ -111,7 +111,7 @@ class Report:
         out = Path(path)
         export_docx(
             self.source, out, base_dir=self.base_dir,
-            reference_doc=self._reference_doc(), theme_css=self._theme_css(),
+            reference_doc=self._reference_doc(),
         )
         return out
 

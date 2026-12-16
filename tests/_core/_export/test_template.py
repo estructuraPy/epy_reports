@@ -7,17 +7,13 @@ import json
 from importlib import resources
 from pathlib import Path
 
-import pytest
-
 from epy_reports._core._export._renderer import render_markdown
 from epy_reports._core._export._template import (
-    _DIAGRAM_PKG,
     DEFAULT_PAGE_MARGIN,
     _cover_page_block,
     _embed_local_images,
     _front_matter_block,
     _load_base_css,
-    _load_diagram_script,
     _load_mathjax_script,
     _load_plotly_script,
     _watermark_css,
@@ -232,9 +228,8 @@ def test_build_html_document_omits_plotly_bundle_by_default():
     """No plotly figure in the document -> no bundle is injected.
 
     The gate *check* (``window._plotly_done !== false``) is always
-    present in the wait conditions — like the pre-existing
-    ``_diagrams_done`` gate — so a document with no figures at all is
-    still treated as ready; only the bundle and the ``= false``
+    present in the wait conditions, so a document with no figures at all
+    is still treated as ready; only the bundle and the ``= false``
     assignment are conditional on ``plotly=True``.
     """
     html = build_html_document("<p>Body</p>", None, "Test")
@@ -243,16 +238,12 @@ def test_build_html_document_omits_plotly_bundle_by_default():
 
 
 def test_build_html_document_injects_plotly_bundle_when_flagged():
-    """plotly=True injects the bundle after the diagram block."""
+    """plotly=True injects the bundle and its load-time runner."""
     html = build_html_document("<p>Body</p>", None, "Test", plotly=True)
     assert "_epy_init_plotly" in html
     assert "window._plotly_done = false;" in html
-    diagram_idx = html.find("_epy_init_mermaid")
-    plotly_idx = html.find("_epy_init_plotly")
-    # Order doesn't matter when no diagrams are present (index is -1);
-    # when both are present, plotly comes after the diagram block.
-    if diagram_idx != -1:
-        assert diagram_idx < plotly_idx
+    assert "_epy_init_mermaid" not in html
+    assert "_diagrams_done" not in html
 
 
 def test_pagedjs_runner_gates_on_plotly_done():
@@ -525,21 +516,6 @@ def test_watermark_css_escapes_html_in_the_value():
     assert '"<b>' not in css
 
 
-@pytest.mark.parametrize("engine", sorted(_DIAGRAM_PKG))
-def test_diagram_engine_scripts_come_from_the_declared_vendor_files(engine):
-    """Each engine inlines one script tag per file its table declares."""
-    script = _load_diagram_script(engine)
-    assert script.count("<script>") == len(_DIAGRAM_PKG[engine])
-    for package, name in _DIAGRAM_PKG[engine]:
-        assert package == "epy_reports._config._vendor"
-        catalog = json.loads(
-            resources.files(package)
-            .joinpath("vendor_libraries.epyson")
-            .read_text(encoding="utf-8")
-        )
-        assert name in catalog["files"]
-
-
 def test_mathjax_bundle_is_the_declared_vendor_file():
     """The MathJax bundle is inlined from the ``_vendor`` catalog."""
     catalog = json.loads(
@@ -549,3 +525,14 @@ def test_mathjax_bundle_is_the_declared_vendor_file():
     )
     assert "tex-svg-full.js" in catalog["files"]
     assert "MathJax" in _load_mathjax_script()
+
+
+def test_no_diagram_engine_is_bundled_any_more():
+    """Diagrams are drawn by their owner; no engine script ships here."""
+    catalog = json.loads(
+        resources.files("epy_reports._config._vendor")
+        .joinpath("vendor_libraries.epyson")
+        .read_text(encoding="utf-8")
+    )
+    shipped = catalog["files"]
+    assert not [n for n in shipped if "mermaid" in n or "nomnoml" in n]

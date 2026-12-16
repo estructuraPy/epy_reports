@@ -191,6 +191,24 @@ def find_symbols(needle: str, language: str) -> tuple[tuple[str, Any], ...]:
     return tuple(door.find_latex_symbols(needle, language))
 
 
+def diagram_kind_of(source: str) -> str:
+    """Return the kind of ePy Docs diagram a Mermaid-style source is.
+
+    Args:
+        source: The text between the fences of a ``mermaid`` block.
+
+    Returns:
+        The kind id the owner decides.
+
+    Raises:
+        ValueError: The owner's refusal, unchanged, when the source is
+            empty, opens as no kind, or fits several.
+        BridgeUnavailableError: When ePy Docs cannot be reached.
+    """
+    door = load_backend(IDENTITY_DOOR, why="decide the kind of a diagram")
+    return str(door.diagram_kind_of(source))
+
+
 def applicable_page_formats() -> list[str]:
     """Return the page formats this application can apply end to end.
 

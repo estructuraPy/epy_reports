@@ -431,16 +431,16 @@ sección (romano / arábigo)*.
 
 # Diagramas
 
-**Cómo insertarlo:** *Elementos ▸ Diagrama ▸ Mermaid / nomnoml* inserta un
-bloque de código que usted completa con la fuente del diagrama. Ambos
-motores leen los colores del tema activo, así que un diagrama siempre combina
-con el documento.
+**Cómo insertarlo:** *Elementos ▸ Insertar diagrama…* abre el diálogo
+compartido: elija un tipo, edite su ejemplo y se inserta el bloque. Los tipos
+son flowchart, gantt, mindmap, sequence, state, swimlane, timeline, tree,
+class, er y pie. Su dueño, ePy Docs, los dibuja con la identidad del tema
+activo, así que un diagrama siempre combina con el documento.
 
-Encierre la fuente con el nombre del motor. **Mermaid** dibuja diagramas de
-flujo, de secuencia y más:
+Encierre la fuente con el nombre del tipo:
 
 ````markdown
-```mermaid
+```flowchart
 flowchart LR
     A[Cargas] --> B[Analisis]
     B --> C[Diseno]
@@ -448,33 +448,23 @@ flowchart LR
 ```
 ````
 
-```mermaid
+```flowchart
 flowchart LR
     A[Cargas] --> B[Analisis]
     B --> C[Diseno]
     C --> D[Reporte]
 ```
 
-**nomnoml** dibuja diagramas de componentes estilo UML:
-
-````markdown
-```nomnoml
-[Documento] -> [Seccion]
-[Seccion] -> [Figura]
-[Seccion] -> [Tabla]
-```
-````
-
-```nomnoml
-[Documento] -> [Seccion]
-[Seccion] -> [Figura]
-[Seccion] -> [Tabla]
-```
+Un bloque `mermaid` se lee como el tipo con el que abre su fuente. Un
+`graph TD` simple encaja tanto con un diagrama de flujo como con un árbol,
+así que se rechaza nombrando ambos: use el bloque del tipo. Las cajas UML de
+clases, la herencia y la composición son el tipo `class`, escrito como un
+`classDiagram` de Mermaid; un bloque `nomnoml` se rechaza y lo dice.
 
 ::: {.callout-note title="Dónde se renderizan"}
 Los diagramas se renderizan en la vista previa, la exportación HTML y el PDF,
-y la exportación a Word (.docx) los rasteriza a una imagen con el color del
-tema para conservar el dibujo.
+y la exportación a Word (.docx) escribe cada uno como una imagen para
+conservar el dibujo.
 :::
 
 # Componentes de diseño

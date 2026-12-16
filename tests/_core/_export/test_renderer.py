@@ -1386,9 +1386,10 @@ def test_export_docx_renders_diagrams_and_cleans_up_temp_dirs(
 
     recorded_tmp_dirs: list[Path] = []
 
-    def fake_render_diagram_pngs(diagrams, out_dir, **kwargs):
-        recorded_tmp_dirs.append(out_dir)
-        return [None] * len(diagrams)
+    def fake_expand_images(source, language, folder):
+        recorded_tmp_dirs.append(folder)
+        (folder / "diagram_1.png").write_bytes(b"png")
+        return source
 
     with patch(
         "epy_reports._core._export._renderer.pypandoc.convert_text",
@@ -1396,7 +1397,7 @@ def test_export_docx_renders_diagrams_and_cleans_up_temp_dirs(
     ), patch(
         "epy_reports._core._export._docx_page.apply_page_size",
     ), patch.object(
-        renderer, "render_diagram_pngs", fake_render_diagram_pngs
+        renderer, "expand_owner_diagram_images", fake_expand_images
     ):
         export_docx(
             source, tmp_path / "out2.docx", base_dir=tmp_path,
@@ -1412,6 +1413,52 @@ def test_export_docx_renders_diagrams_and_cleans_up_temp_dirs(
     ]
     # Two --resource-path= entries: base_dir and the SVG rasterization tmp.
     assert len(resource_args) == 2
+
+
+def test_export_docx_drops_the_diagram_folder_when_nothing_was_drawn(
+    tmp_path,
+):
+    """No diagram fence leaves no image, and the folder goes with it."""
+    made: list[Path] = []
+
+    def fake_expand_images(source, language, folder):
+        made.append(folder)
+        return source
+
+    with patch(
+        "epy_reports._core._export._renderer.pypandoc.convert_text",
+        lambda *a, outputfile, **k: Path(outputfile).write_bytes(b"PK"),
+    ), patch(
+        "epy_reports._core._export._docx_page.apply_page_size",
+    ), patch.object(
+        renderer, "expand_owner_diagram_images", fake_expand_images
+    ):
+        export_docx("# Report\n\nBody.\n", tmp_path / "o.docx")
+
+    assert len(made) == 1
+    assert not made[0].exists()
+
+
+def test_export_docx_names_a_diagram_its_owner_refuses_and_cleans_up(
+    tmp_path,
+):
+    """A refused diagram stops the export and leaves no folder behind."""
+    from epy_export.epy_suite_connect import DiagramError
+
+    made: list[Path] = []
+
+    def refuse(source, language, folder):
+        made.append(folder)
+        raise DiagramError("mermaid diagram at line 3: fits several kinds")
+
+    source = "# R\n\n```mermaid\ngraph TD\n```\n"
+    with (
+        patch.object(renderer, "expand_owner_diagram_images", refuse),
+        pytest.raises(DiagramError, match="line 3"),
+    ):
+        export_docx(source, tmp_path / "o.docx")
+
+    assert not made[0].exists()
 
 
 def test_malformed_svg_leaves_the_reference_unchanged(monkeypatch, tmp_path):

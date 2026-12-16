@@ -375,3 +375,24 @@ def test_the_palette_refuses_loudly_without_the_engine(
         monkeypatch.delitem(sys.modules, name)
     with pytest.raises(docs_bridge.BridgeUnavailableError):
         docs_bridge.symbol_categories("en")
+
+
+def test_the_owner_decides_the_kind_of_a_mermaid_source():
+    """The kind comes from the owner; the bridge guesses nothing."""
+    assert docs_bridge.diagram_kind_of("flowchart LR\n  A --> B") == (
+        "flowchart"
+    )
+    assert docs_bridge.diagram_kind_of("sequenceDiagram\n  A->>B: hi") == (
+        "sequence"
+    )
+    assert docs_bridge.diagram_kind_of("classDiagram\n  class A") == "class"
+
+
+def test_an_ambiguous_source_is_refused_with_the_owners_message():
+    with pytest.raises(ValueError, match="several diagram kinds"):
+        docs_bridge.diagram_kind_of("graph TD\n  A --> B")
+
+
+def test_a_source_that_opens_as_no_kind_is_refused():
+    with pytest.raises(ValueError, match="opens as no diagram kind"):
+        docs_bridge.diagram_kind_of("nonsense\n  A --> B")

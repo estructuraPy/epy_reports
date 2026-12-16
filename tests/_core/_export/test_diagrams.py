@@ -2,55 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from epy_reports._core._export import _diagrams
-from epy_reports._core._export._diagrams import (
-    diagram_engines,
-    expand_diagrams,
-)
-
-_MERMAID = "```mermaid\nflowchart LR\nA-->B\n```\n"
-_NOMNOML = "```nomnoml\n[A] -> [B]\n```\n"
-
-
-def test_expand_mermaid_to_raw_html():
-    """A mermaid fence becomes a raw-HTML pre.mermaid placeholder."""
-    out = expand_diagrams(_MERMAID)
-    assert '<pre class="mermaid">' in out
-    assert "{=html}" in out
-    assert "flowchart LR" in out
-
-
-def test_expand_nomnoml_to_raw_html():
-    """A nomnoml fence becomes a raw-HTML pre.nomnoml placeholder."""
-    out = expand_diagrams(_NOMNOML)
-    assert '<pre class="nomnoml">' in out
-
-
-def test_expand_escapes_html_special_chars():
-    """Angle brackets / ampersands in the body are HTML-escaped."""
-    src = "```mermaid\nA & <B>\n```\n"
-    out = expand_diagrams(src)
-    assert "&amp;" in out
-    assert "&lt;B&gt;" in out
-
-
-def test_expand_leaves_plain_code_untouched():
-    """A plain ```python fence is not treated as a diagram."""
-    src = "```python\nprint('hi')\n```\n"
-    assert expand_diagrams(src) == src
-
-
-def test_diagram_engines_detects_both():
-    """Both engines are reported when both fences are present."""
-    engines = diagram_engines(_MERMAID + "\n" + _NOMNOML)
-    assert engines == {"mermaid", "nomnoml"}
-
-
-def test_diagram_engines_empty_for_plain_text():
-    """A document with no diagrams reports no engines."""
-    assert diagram_engines("# Heading\n\nBody text.\n") == set()
 
 
 class _StandInOwner:
@@ -77,6 +33,17 @@ class _StandInOwner:
             f"{source}</figure>"
         )
 
+    def diagram_write(
+        self,
+        kind: str,
+        source: str,
+        identity_id: str,
+        language: str,
+        path: Path,
+    ) -> Path:
+        path.write_bytes(f"{kind}|{identity_id}|{language}".encode())
+        return path
+
 
 FENCE = "Before.\n\n```flow\na -> b\n```\n\nAfter.\n"
 
@@ -85,6 +52,7 @@ FENCE = "Before.\n\n```flow\na -> b\n```\n\nAfter.\n"
 def owner(monkeypatch):
     stand_in = _StandInOwner()
     monkeypatch.setattr(_diagrams, "diagram_owner", lambda: stand_in)
+    monkeypatch.setattr(_diagrams, "diagram_image_owner", lambda: stand_in)
     monkeypatch.setattr(_diagrams, "epy_docs_available", lambda: True)
     monkeypatch.setattr(
         _diagrams, "identity_ids", lambda: ("academic", "classic")
@@ -129,7 +97,88 @@ def test_without_epy_docs_the_fence_is_left_alone(monkeypatch):
     assert _diagrams.expand_owner_diagrams(FENCE, "en") == FENCE
 
 
-def test_the_local_mermaid_fence_is_not_an_owner_kind():
-    from epy_export.epy_suite_connect import diagram_owner
+_MERMAID = "Before.\n\n```mermaid\nflowchart LR\nA-->B\n```\n\nAfter.\n"
 
-    assert not {"mermaid", "nomnoml"} & set(diagram_owner().diagram_kinds())
+
+def test_a_mermaid_fence_is_read_as_the_kind_the_owner_decides(
+    owner, monkeypatch
+):
+    seen = []
+    monkeypatch.setattr(
+        _diagrams, "diagram_kind_of", lambda body: seen.append(body) or "flow"
+    )
+    out = _diagrams.expand_owner_diagrams(_MERMAID, "en")
+    assert seen == ["flowchart LR\nA-->B"]
+    assert "<figure data-id='academic' data-lang='en'>" in out
+    assert "```mermaid" not in out
+
+
+def test_the_attribute_form_of_a_mermaid_fence_is_read_too(
+    owner, monkeypatch
+):
+    monkeypatch.setattr(_diagrams, "diagram_kind_of", lambda body: "flow")
+    out = _diagrams.read_legacy_fences("```{.mermaid}\nflowchart LR\n```\n")
+    assert out == "```flow\nflowchart LR\n```\n"
+
+
+def test_an_ambiguous_mermaid_source_is_refused_with_the_owners_words(
+    owner, monkeypatch
+):
+    from epy_export.epy_suite_connect import DiagramError
+
+    def ambiguous(body):
+        raise ValueError(
+            "the source fits several diagram kinds (flowchart, tree)"
+        )
+
+    monkeypatch.setattr(_diagrams, "diagram_kind_of", ambiguous)
+    with pytest.raises(DiagramError) as refused:
+        _diagrams.expand_owner_diagrams(_MERMAID, "en")
+    assert "mermaid diagram at line 3" in str(refused.value)
+    assert "fits several diagram kinds (flowchart, tree)" in str(refused.value)
+
+
+def test_a_nomnoml_fence_is_refused_by_name_and_points_at_class(owner):
+    from epy_export.epy_suite_connect import DiagramError
+
+    with pytest.raises(DiagramError, match="nomnoml diagram at line 1") as e:
+        _diagrams.expand_owner_diagrams(
+            "```nomnoml\n[A] -> [B]\n```\n", "en"
+        )
+    assert "class diagram" in str(e.value)
+
+
+def test_other_fences_are_not_read_as_legacy_diagrams(owner):
+    plain = "```python\nmermaid = 1\n```\n"
+    assert _diagrams.read_legacy_fences(plain) == plain
+
+
+def test_diagram_fences_become_image_links_for_word(owner, tmp_path):
+    out = _diagrams.expand_owner_diagram_images(FENCE, "es", tmp_path)
+    image = tmp_path / "diagram_1.png"
+    assert f"![]({image.as_posix()})" in out
+    assert image.read_bytes() == b"flow|academic|es"
+    assert "```flow" not in out
+
+
+def test_a_mermaid_fence_becomes_an_image_through_its_kind(
+    owner, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(_diagrams, "diagram_kind_of", lambda body: "flow")
+    out = _diagrams.expand_owner_diagram_images(_MERMAID, "en", tmp_path)
+    assert (tmp_path / "diagram_1.png").is_file()
+    assert "```mermaid" not in out
+
+
+def test_without_epy_docs_the_images_are_not_drawn(monkeypatch, tmp_path):
+    monkeypatch.setattr(_diagrams, "epy_docs_available", lambda: False)
+    out = _diagrams.expand_owner_diagram_images(FENCE, "en", tmp_path)
+    assert out == FENCE
+    assert not list(tmp_path.iterdir())
+
+
+def test_the_real_owner_places_a_mermaid_flowchart():
+    from epy_reports.epy_suite_connect._adapters import docs_bridge
+
+    kind = docs_bridge.diagram_kind_of("flowchart LR\n  A --> B")
+    assert kind == "flowchart"

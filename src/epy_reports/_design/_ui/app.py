@@ -1678,9 +1678,8 @@ class MarkdownWindow(QMainWindow):
                 export_docx(
                     text, target, base_dir=base_dir,
                     reference_doc=reference_doc,
-                    theme_css=document_css(self._document_theme),
                 )
-            except (OSError, RuntimeError) as exc:
+            except (OSError, RuntimeError, DiagramError) as exc:
                 QMessageBox.critical(
                     self, i18n.tr("Export DOCX failed"), str(exc)
                 )

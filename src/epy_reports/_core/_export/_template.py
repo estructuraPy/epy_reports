@@ -47,8 +47,7 @@ _PAGEDJS_RUNNER = """
     }).catch(function () { window._paged_done = true; });
   }
   function waitMathThenRun() {
-    if (window._mathjax_done && window._diagrams_done !== false
-        && window._plotly_done !== false) { run(); }
+    if (window._mathjax_done && window._plotly_done !== false) { run(); }
     else { setTimeout(waitMathThenRun, 100); }
   }
   if (document.readyState === 'loading') {
@@ -122,7 +121,7 @@ def _load_mathjax_script() -> str:
 def _load_plotly_script() -> str:
     """Return the bundled Plotly.js engine wrapped in ``<script>`` (cached).
 
-    Embedded inline (like MathJax and the diagram engines) so the preview,
+    Embedded inline (like MathJax) so the preview,
     PDF and HTML export all work offline.
     """
     js = (
@@ -420,126 +419,6 @@ def _plotly_block(has_plotly_flag: bool) -> str:
     )
 
 
-_DIAGRAM_PKG = {
-    "mermaid": [("epy_reports._config._vendor", "mermaid.min.js")],
-    "nomnoml": [
-        ("epy_reports._config._vendor", "graphre.js"),
-        ("epy_reports._config._vendor", "nomnoml.js"),
-    ],
-}
-
-
-@lru_cache(maxsize=4)
-def _load_diagram_script(engine: str) -> str:
-    """Return the bundled engine file(s) wrapped in ``<script>`` (cached)."""
-    parts: list[str] = []
-    for pkg, name in _DIAGRAM_PKG[engine]:
-        js = resources.files(pkg).joinpath(name).read_text(encoding="utf-8")
-        parts.append(f"<script>{js}</script>")
-    return "".join(parts)
-
-
-_MERMAID_CONFIG = """
-<script>
-window._epy_init_mermaid = function () {
-  if (!window.mermaid) return Promise.resolve();
-  var cs = getComputedStyle(document.documentElement);
-  function v(n, d) { return (cs.getPropertyValue(n) || d).trim(); }
-  mermaid.initialize({
-    startOnLoad: false, securityLevel: 'loose', theme: 'base',
-    themeVariables: {
-      background: v('--epy-bg', '#ffffff'),
-      primaryColor: v('--epy-soft', '#eeeeee'),
-      primaryTextColor: v('--epy-fg', '#222222'),
-      primaryBorderColor: v('--epy-primary', '#2a76dd'),
-      lineColor: v('--epy-primary', '#2a76dd'),
-      secondaryColor: v('--epy-bg', '#ffffff'),
-      tertiaryColor: v('--epy-bg', '#ffffff')
-    }
-  });
-  // Use mermaid.render() (measures in its own container on <body>) instead
-  // of mermaid.run() so a diagram inside a hidden/paged element still
-  // renders at full size.
-  var els = Array.prototype.slice.call(
-    document.querySelectorAll('pre.mermaid, .mermaid')
-  );
-  return Promise.all(els.map(function (el, i) {
-    var src = el.textContent;
-    return mermaid.render('epy-mermaid-' + i, src).then(function (out) {
-      var div = document.createElement('div');
-      div.className = 'mermaid';
-      div.innerHTML = out.svg;
-      var svg = div.querySelector('svg');
-      if (svg) {
-        var vb = (svg.getAttribute('viewBox') || '').split(/\\s+/);
-        var w = parseFloat(vb[2]) || 0, h = parseFloat(vb[3]) || 0;
-        svg.removeAttribute('width');
-        svg.removeAttribute('height');
-        svg.style.maxWidth = '100%';
-        svg.style.height = 'auto';
-        if (w) { svg.style.width = w + 'px'; }
-        if (w && h) { svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h); }
-      }
-      el.replaceWith(div);
-    }).catch(function (e) {
-      el.textContent = 'mermaid: ' + ((e && e.message) || e);
-    });
-  }));
-};
-</script>
-"""
-
-_NOMNOML_CONFIG = """
-<script>
-window._epy_init_nomnoml = function () {
-  if (!window.nomnoml) return Promise.resolve();
-  var cs = getComputedStyle(document.documentElement);
-  function v(n, d) { return (cs.getPropertyValue(n) || d).trim(); }
-  var head = '#stroke: ' + v('--epy-primary', '#2a76dd') + '\\n' +
-             '#fill: ' + v('--epy-soft', '#eeeeee') + '\\n';
-  document.querySelectorAll('pre.nomnoml').forEach(function (el) {
-    try {
-      var wrap = document.createElement('div');
-      wrap.className = 'nomnoml';
-      wrap.innerHTML = nomnoml.renderSvg(head + el.textContent);
-      el.replaceWith(wrap);
-    } catch (e) { el.textContent = 'nomnoml: ' + e.message; }
-  });
-  return Promise.resolve();
-};
-</script>
-"""
-
-
-def _diagram_block(diagrams: frozenset[str]) -> str:
-    """Return the diagram bundles + a load-time runner.
-
-    The runner renders the engines and sets ``window._diagrams_done`` so the
-    Paged.js export waits for the diagrams before paginating.
-    """
-    if not diagrams:
-        return ""
-    head = ""
-    inits: list[str] = []
-    if "mermaid" in diagrams:
-        head += _load_diagram_script("mermaid") + _MERMAID_CONFIG
-        inits.append("window._epy_init_mermaid()")
-    if "nomnoml" in diagrams:
-        head += _load_diagram_script("nomnoml") + _NOMNOML_CONFIG
-        inits.append("window._epy_init_nomnoml()")
-    runner = (
-        "<script>\n"
-        "window._diagrams_done = false;\n"
-        "document.addEventListener('DOMContentLoaded', function () {\n"
-        "  Promise.all([" + ", ".join(inits) + "])"
-        ".then(function () { window._diagrams_done = true; })\n"
-        ".catch(function () { window._diagrams_done = true; });\n"
-        "});\n"
-        "</script>\n"
-    )
-    return head + runner
-
-
 # Page sizes as CSS ``@page { size }`` keywords.
 _PAGE_SIZE_CSS = {"letter": "letter", "a4": "A4", "legal": "legal"}
 
@@ -737,8 +616,7 @@ _PREVIEW_RESTORE = """
     } catch (e) {}
   };
   function ready() {
-    return window._mathjax_done && window._diagrams_done !== false
-        && window._plotly_done !== false;
+    return window._mathjax_done && window._plotly_done !== false;
   }
   function tryRestore() {
     if (ready()) { window._epyRestore(); }
@@ -849,7 +727,6 @@ def build_html_document(
     page_size: str = "letter",
     for_export: bool = False,
     continuous: bool = False,
-    diagrams: frozenset[str] = frozenset(),
     plotly: bool = False,
     embed_images: bool = False,
 ) -> str:
@@ -879,11 +756,9 @@ def build_html_document(
         continuous: When ``True``, hide the print/page structure (page
             breaks and index page numbers) so the HTML reads as one
             continuous web page. Used by the HTML export.
-        diagrams: Diagram engines used (``mermaid`` / ``nomnoml``); their
-            bundles and a load-time runner are injected when present.
         plotly: When ``True``, the document contains at least one
             interactive plotly figure; the bundled Plotly.js engine and
-            its load-time runner are injected after the diagram block.
+            its load-time runner are injected after MathJax.
         embed_images: When ``True``, local ``<img>`` sources in the
             header and body are inlined as base64 ``data:`` URIs and NO
             ``<base>`` tag is emitted — a relocatable document must not
@@ -938,7 +813,6 @@ def build_html_document(
         "</style>\n"
         f"{_MATHJAX_CONFIG}\n"
         f"{_load_mathjax_script()}\n"
-        f"{_diagram_block(diagrams)}"
         # The lazy-WebGL shim precedes ANY Plotly assignment (head bundle or
         # a fragment-inlined bundle in the body) and is deliberately NOT
         # gated on ``plotly`` -- a pandoc body can carry raw plotly.py

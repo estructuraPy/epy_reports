@@ -1,75 +1,45 @@
-"""Diagram fenced-block handling shared by the preview and exports.
+"""Diagram fenced blocks of the preview and the exports, drawn by their owner.
 
-Converts ```mermaid and ```nomnoml fenced code blocks into raw-HTML
-``<pre>`` placeholders that the bundled browser engines render at load
-time, and reports which engines a document uses so only the needed
-bundles are injected.
+The diagram vocabulary has one owner, ePy Docs (the kinds it publishes are
+flowchart, gantt, mindmap, sequence, state, swimlane, timeline, tree, class,
+er and pie), reached through ``epy_export``. This library draws nothing of
+its own:
 
-The diagram vocabulary has one owner, ePy Docs (flowchart, gantt, mindmap,
-sequence, state, swimlane, timeline, tree), reached through ``epy_export``:
-its fences are expanded by :func:`expand_owner_diagrams`. ``mermaid`` and
-``nomnoml`` are not owner kinds (they name a syntax and a UML notation the
-owner does not draw), so they stay here. Re-pointing a ``mermaid`` fence at
-an owner kind needs a door ``diagram_kind_of(source)``: the owner's
-``start_keywords`` are private and several kinds open alike (``flowchart``,
-``swimlane`` and ``tree`` all accept ``graph``/``flowchart``), so guessing the
-kind here would be a second vocabulary. UML (``nomnoml``), class, ER and pie
-diagrams have no owner kind at all.
+* A fence named after a kind (```` ```flowchart ````) is expanded to the
+  owner's static drawing (:func:`expand_owner_diagrams`) or, for Word, to
+  an image file (:func:`expand_owner_diagram_images`).
+* A ```` ```mermaid ```` fence is read as the kind the owner decides from
+  its source (``diagram_kind_of``); an ambiguous source is refused with the
+  owner's own message, never guessed.
+* A ```` ```nomnoml ```` fence is refused by name: the UML class boxes it
+  drew are the owner's ``class`` kind, written in Mermaid ``classDiagram``
+  syntax.
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from epy_export.epy_suite_connect import (
+    DiagramError,
+    diagram_image_owner,
     diagram_owner,
     expand_diagram_blocks,
+    expand_diagram_blocks_as_images,
     identity_ids,
 )
 
 from epy_reports.epy_suite_connect._adapters.docs_bridge import (
+    diagram_kind_of,
     epy_docs_available,
 )
 
-_MERMAID_FENCE_RE = re.compile(
-    r"^[ \t]*`{3,}[ \t]*\{?\.?mermaid[^\n}]*\}?[ \t]*\n(?P<body>.*?)\n"
-    r"[ \t]*`{3,}[ \t]*$",
+_LEGACY_FENCE_RE = re.compile(
+    r"^[ \t]*`{3,}[ \t]*\{?\.?(?P<engine>mermaid|nomnoml)[^\n}]*\}?[ \t]*\n"
+    r"(?P<body>.*?)\n[ \t]*`{3,}[ \t]*$",
     re.MULTILINE | re.DOTALL,
 )
-_NOMNOML_FENCE_RE = re.compile(
-    r"^[ \t]*`{3,}[ \t]*\{?\.?nomnoml[^\n}]*\}?[ \t]*\n(?P<body>.*?)\n"
-    r"[ \t]*`{3,}[ \t]*$",
-    re.MULTILINE | re.DOTALL,
-)
-
-
-def _diagram_pre(body: str, cls: str) -> str:
-    """Wrap a diagram definition in a raw-HTML ``<pre>`` of class *cls*."""
-    esc = (
-        body.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    )
-    return f'\n```{{=html}}\n<pre class="{cls}">\n{esc}\n</pre>\n```\n'
-
-
-def expand_diagrams(source: str) -> str:
-    """Convert ```mermaid / ```nomnoml fences to raw-HTML placeholders."""
-    source = _MERMAID_FENCE_RE.sub(
-        lambda m: _diagram_pre(m.group("body"), "mermaid"), source
-    )
-    return _NOMNOML_FENCE_RE.sub(
-        lambda m: _diagram_pre(m.group("body"), "nomnoml"), source
-    )
-
-
-def diagram_engines(source: str) -> set[str]:
-    """Return the diagram engines used in *source* (mermaid / nomnoml)."""
-    engines: set[str] = set()
-    if _MERMAID_FENCE_RE.search(source):
-        engines.add("mermaid")
-    if _NOMNOML_FENCE_RE.search(source):
-        engines.add("nomnoml")
-    return engines
-
 
 _active: str | None = None
 
@@ -89,15 +59,50 @@ def diagram_identity() -> str:
     return _active if _active is not None else identity_ids()[0]
 
 
+def _owner_fence(source: str, match: re.Match[str]) -> str:
+    """Return the owner-kind fence that replaces one legacy fence.
+
+    Raises:
+        DiagramError: Naming the line, for ``nomnoml`` or for a source the
+            owner cannot place (its refusal is carried unchanged).
+    """
+    line = source.count("\n", 0, match.start()) + 1
+    engine = match.group("engine")
+    if engine == "nomnoml":
+        raise DiagramError(
+            f"nomnoml diagram at line {line}: nomnoml is not drawn here; "
+            "write it as a class diagram (a ```class fence with Mermaid "
+            "classDiagram source)"
+        )
+    body = match.group("body")
+    try:
+        kind = diagram_kind_of(body)
+    except ValueError as error:
+        raise DiagramError(
+            f"mermaid diagram at line {line}: {error}"
+        ) from error
+    return f"```{kind}\n{body}\n```"
+
+
+def read_legacy_fences(source: str) -> str:
+    """Return ``source`` with each ``mermaid`` fence named after its kind.
+
+    Raises:
+        DiagramError: Naming the line of a ``nomnoml`` fence, or of a
+            ``mermaid`` source the owner refuses.
+    """
+    return _LEGACY_FENCE_RE.sub(lambda m: _owner_fence(source, m), source)
+
+
 def expand_owner_diagrams(source: str, language: str) -> str:
-    """Replace the owner's diagram fences by its static raw-HTML fences.
+    """Replace the diagram fences by the owner's static raw-HTML fences.
 
     Args:
         source: The Markdown body.
         language: ``"es"`` or ``"en"``, the language of the drawing's text.
 
     Returns:
-        The Markdown with each owner fence expanded; unchanged when ePy
+        The Markdown with each diagram fence expanded; unchanged when ePy
         Docs is not available on this machine.
 
     Raises:
@@ -106,5 +111,38 @@ def expand_owner_diagrams(source: str, language: str) -> str:
     if not epy_docs_available():
         return source
     return expand_diagram_blocks(
-        source, diagram_owner(), diagram_identity(), language
+        read_legacy_fences(source),
+        diagram_owner(),
+        diagram_identity(),
+        language,
+    )
+
+
+def expand_owner_diagram_images(
+    source: str, language: str, folder: Path
+) -> str:
+    """Replace the diagram fences by image links to files in ``folder``.
+
+    For Word, which carries no HTML.
+
+    Args:
+        source: The Markdown body.
+        language: ``"es"`` or ``"en"``, the language of the drawing's text.
+        folder: Where the images are written.
+
+    Returns:
+        The Markdown with each diagram fence an image link; unchanged when
+        ePy Docs is not available on this machine.
+
+    Raises:
+        DiagramError: Naming the line and kind of a fence the owner rejects.
+    """
+    if not epy_docs_available():
+        return source
+    return expand_diagram_blocks_as_images(
+        read_legacy_fences(source),
+        diagram_image_owner(),
+        diagram_identity(),
+        language,
+        folder,
     )
