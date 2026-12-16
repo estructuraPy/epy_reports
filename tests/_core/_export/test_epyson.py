@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from epy_export.epy_suite_connect import ThemeError
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
@@ -281,14 +282,8 @@ def test_hex_to_rgb_round_trip():
     )
 
 
-def test_coerce_hex_from_bare_string():
-    """A bare hex string without ``#`` gets one prepended."""
-    assert epyson._coerce_hex("ABCDEF") == "#ABCDEF"
 
 
-def test_coerce_hex_from_list():
-    """An rgb list coerces to a hex string."""
-    assert epyson._coerce_hex([0, 0, 0]) == "#000000"
 
 
 def test_mix_endpoints():
@@ -305,12 +300,6 @@ def test_is_dark_and_contrast_text():
     assert epyson._contrast_text("#000000") == "#FFFFFF"
 
 
-def test_callout_vars_direct_colors_win():
-    """Direct bg/border colours take priority over palette refs."""
-    callouts = {"types": {"note": {"bg": "#EEE", "border": "#123"}}}
-    out = epyson._callout_vars(callouts)
-    assert out["callout-note-bg"] == "#EEE"
-    assert out["callout-note-border"] == "#123"
 
 
 def test_qss_for_produces_stylesheet(qapp):
@@ -344,58 +333,14 @@ def user_dir(tmp_path, monkeypatch):
     return target
 
 
-def _values(name: str = "Custom One") -> dict:
-    scales = {
-        role: {"size": 12.0, "weight": "400"}
-        for role in ("h1", "h2", "h3", "h4", "h5", "h6", "text", "caption")
-    }
-    callouts = {
-        kind: {"bg": "#EAF2FB", "border": "#2F6FBF"}
-        for kind in ("note", "tip", "warning", "important", "caution")
-    }
-    return {
-        "display_name": name,
-        "page_bg": "#FFFFFF", "text": "#1A1A1A", "heading": "#00217E",
-        "primary": "#00217E", "secondary": "#0969DA", "border": "#C8C8C8",
-        "code_bg": "#F5F5F5", "mark": "#CA9A24",
-        "text_font": "Calibri", "code_font": "Consolas",
-        "scales": scales, "callouts": callouts,
-    }
 
 
-def test_build_epyson_shape():
-    """``build_epyson`` produces the keys the loader consumes."""
-    payload = epyson.build_epyson(_values())
-    assert payload["display_name"] == "Custom One"
-    assert payload["font_families"]["default"]["primary"] == "Calibri"
-    assert payload["palette"]["page"]["background"] == [255, 255, 255]
 
 
-def test_save_then_load_user_theme(user_dir):
-    """A saved user theme is loadable by id and reports its name."""
-    theme_id = epyson.save_user_theme(epyson.build_epyson(_values()))
-    assert theme_id == "custom-one"
-    assert theme_id in epyson.user_theme_ids()
-    path = user_dir / f"{theme_id}.epyson"
-    theme = epyson.load_user_theme(path)
-    assert theme.display_name == "Custom One"
 
 
-def test_delete_user_theme(user_dir):
-    """Deleting a saved user theme removes its id."""
-    theme_id = epyson.save_user_theme(epyson.build_epyson(_values("Gone")))
-    assert theme_id in epyson.user_theme_ids()
-    epyson.delete_user_theme(theme_id)
-    assert theme_id not in epyson.user_theme_ids()
 
 
-def test_load_all_themes_includes_user(user_dir):
-    """The catalogue loader merges user themes over bundled ones."""
-    epyson.save_user_theme(epyson.build_epyson(_values("Merged")))
-    catalogue = epyson.load_all_themes()
-    assert "merged" in catalogue
-    # Bundled themes are still present.
-    assert themes.first_id() in catalogue
 
 
 def test_user_theme_ids_empty_when_dir_absent(user_dir):
@@ -403,20 +348,6 @@ def test_user_theme_ids_empty_when_dir_absent(user_dir):
     assert epyson.user_theme_ids() == set()
 
 
-def test_user_theme_ids_skips_a_corrupt_file(user_dir):
-    """A corrupt .epyson file is skipped, its siblings still counted.
-
-    One bad file among many must not hide the rest -- the same
-    best-effort catalogue-assembly rule as load_all_themes().
-    """
-    user_dir.mkdir(parents=True, exist_ok=True)
-    (user_dir / "corrupt.epyson").write_text(
-        "{not valid json", encoding="utf-8"
-    )
-    good_id = epyson.save_user_theme(epyson.build_epyson(_values("Good One")))
-    ids = epyson.user_theme_ids()
-    assert good_id in ids
-    assert "corrupt" not in ids
 
 
 def test_load_all_themes_offers_exactly_the_published_identities(user_dir):
@@ -425,18 +356,6 @@ def test_load_all_themes_offers_exactly_the_published_identities(user_dir):
     assert list(catalogue) == docs_bridge.list_layouts()
 
 
-def test_load_all_themes_skips_a_corrupt_user_theme(user_dir):
-    """A corrupt user theme file is skipped; the good one still loads."""
-    user_dir.mkdir(parents=True, exist_ok=True)
-    (user_dir / "corrupt.epyson").write_text(
-        "{not valid json", encoding="utf-8"
-    )
-    good_id = epyson.save_user_theme(epyson.build_epyson(_values("Also Good")))
-    catalogue = epyson.load_all_themes()
-    assert good_id in catalogue
-    assert "corrupt" not in catalogue
-    # Bundled themes are still present alongside the user one.
-    assert themes.first_id() in catalogue
 
 
 def test_user_themes_dir_falls_back_when_qt_unavailable(monkeypatch):
@@ -521,3 +440,200 @@ def test_apply_palette_skips_an_unknown_palette_role(qapp):
     assert qapp.palette().color(qapp.palette().ColorRole.Window).name() == (
         "#ffee00"
     )
+
+
+def _user_values():
+    """Return the arguments of ``save_user_theme`` for a plain theme."""
+    first = docs_bridge.list_layouts()[0]
+    base = epyson.identity_colors(docs_bridge.load_identity(first).layout)
+    colours = {
+        "primary": "#00217e", "accent": "#0969da", "surface": "#ffffff",
+        "surface_alt": "#f5f5f5", "text": "#1a1a1a", "muted": "#606060",
+        "border": "#c8c8c8", "on_primary": "#ffffff",
+    }
+    assert base  # the identity the theme is built on is published
+    return first, colours
+
+
+def _save(name="Custom One", typography=None, callouts=None, layout=None):
+    first, colours = _user_values()
+    return epyson.save_user_theme(
+        name, colours, theme_id=None, document_layout=layout or first,
+        typography=typography, callouts=callouts,
+    )
+
+
+_TYPOGRAPHY = {
+    "fonts": {"text": "Georgia", "text_fallback": "serif", "code": "Consolas"},
+    "scales": {
+        role: {"size": 11.0 + i, "weight": 400}
+        for i, role in enumerate(
+            ("h1", "h2", "h3", "h4", "h5", "h6", "text", "caption")
+        )
+    },
+    "heading_color": "#112233",
+    "mark_color": "#aa8800",
+}
+_CALLOUTS = {
+    kind: {"bg": "#eaf2fb", "border": "#2f6fbf"}
+    for kind in ("note", "tip", "warning", "important", "caution")
+}
+
+
+def test_save_then_load_user_theme(user_dir):
+    """A saved user theme is stored under its slug and reports its name."""
+    theme_id = _save()
+    assert theme_id == "custom-one"
+    assert theme_id in epyson.user_theme_ids()
+    theme = epyson.load_all_themes()[theme_id]
+    assert theme.display_name == "Custom One"
+    assert theme.css_vars["bg"] == "#ffffff"
+    assert theme.css_vars["link"] == "#0969da"
+
+
+def test_a_theme_without_blocks_keeps_the_fonts_of_its_identity(user_dir):
+    first, _ = _user_values()
+    theme_id = _save()
+    catalogue = epyson.load_all_themes()
+    identity = catalogue[first]
+    assert (
+        catalogue[theme_id].css_vars["font-family-text"]
+        == identity.css_vars["font-family-text"]
+    )
+    assert (
+        catalogue[theme_id].css_vars["callout-note-bg"]
+        == identity.css_vars["callout-note-bg"]
+    )
+
+
+def test_the_typography_and_callout_blocks_are_applied(user_dir):
+    theme_id = _save(typography=_TYPOGRAPHY, callouts=_CALLOUTS)
+    css = epyson.load_all_themes()[theme_id].css_vars
+    assert css["font-family-text"] == '"Georgia", serif'
+    assert css["font-family-code"] == '"Consolas"'
+    assert css["h1-size"] == "11pt"
+    assert css["body-size"] == "17pt"
+    assert css["caption-size"] == "18pt"
+    assert css["body-weight"] == "400"
+    assert css["heading-color"] == "#112233"
+    assert css["mark-bg"] == "#aa8800"
+    assert css["callout-tip-bg"] == "#eaf2fb"
+    assert css["callout-caution-border"] == "#2f6fbf"
+
+
+def test_the_file_keeps_every_leaf_object_on_one_line(user_dir):
+    theme_id = _save(typography=_TYPOGRAPHY, callouts=_CALLOUTS)
+    text = (user_dir / f"{theme_id}.epyson").read_text(encoding="utf-8")
+    assert '"palette": {"primary": "#00217e"' in text
+    assert '"note": {"bg": "#eaf2fb", "border": "#2f6fbf"}' in text
+
+
+def test_a_theme_is_overwritten_under_its_own_id(user_dir):
+    first, colours = _user_values()
+    theme_id = _save("Again")
+    epyson.save_user_theme(
+        "Again Renamed", colours, theme_id=theme_id, document_layout=first,
+        typography=None, callouts=None,
+    )
+    assert epyson.user_theme_ids() == {theme_id}
+    assert epyson.load_all_themes()[theme_id].display_name == "Again Renamed"
+
+
+def test_a_name_that_is_an_identity_is_refused(user_dir):
+    first, colours = _user_values()
+    with pytest.raises(ThemeError, match="identity"):
+        epyson.save_user_theme(
+            first, colours, theme_id=None, document_layout=first,
+            typography=None, callouts=None,
+        )
+    assert not list(user_dir.glob("*"))
+
+
+def test_a_blank_name_is_refused(user_dir):
+    with pytest.raises(ThemeError, match="display name"):
+        _save("   ")
+
+
+def test_a_colour_the_door_refuses_leaves_no_file(user_dir):
+    first, colours = _user_values()
+    with pytest.raises(ThemeError):
+        epyson.save_user_theme(
+            "Bad", {**colours, "primary": "red"}, theme_id=None,
+            document_layout=first, typography=None, callouts=None,
+        )
+    assert not list(user_dir.glob("*"))
+
+
+def test_delete_user_theme(user_dir):
+    """Deleting a saved user theme removes its id."""
+    theme_id = _save("Gone")
+    assert theme_id in epyson.user_theme_ids()
+    epyson.delete_user_theme(theme_id)
+    assert theme_id not in epyson.user_theme_ids()
+
+
+def test_load_all_themes_includes_user(user_dir):
+    """The catalogue loader merges user themes after the identities."""
+    _save("Merged")
+    catalogue = epyson.load_all_themes()
+    assert "merged" in catalogue
+    assert themes.first_id() in catalogue
+
+
+def test_a_corrupt_file_is_skipped_and_its_siblings_still_load(user_dir):
+    """One bad file among many must not hide the rest."""
+    user_dir.mkdir(parents=True, exist_ok=True)
+    (user_dir / "corrupt.epyson").write_text(
+        "{not valid json", encoding="utf-8"
+    )
+    good_id = _save("Good One")
+    assert epyson.user_theme_ids() == {good_id}
+    assert good_id in epyson.load_all_themes()
+    assert "corrupt" not in epyson.load_all_themes()
+
+
+def test_a_theme_on_an_unpublished_identity_is_not_offered(user_dir):
+    _save("Orphan", layout="not-an-identity")
+    assert epyson.user_theme_ids() == set()
+    assert "orphan" not in epyson.load_all_themes()
+
+
+def test_a_theme_written_by_the_papers_editor_is_read_as_it_is(user_dir):
+    """The door reads the nested shape; no stored theme needs converting."""
+    import json
+
+    first = docs_bridge.list_layouts()[0]
+    user_dir.mkdir(parents=True, exist_ok=True)
+    scales = {
+        role: {"size": 12, "weight": "400"}
+        for role in ("h1", "h2", "h3", "h4", "h5", "h6", "text", "caption")
+    }
+    nested = {
+        "display_name": "From Papers", "document_layout": first,
+        "font_family_ref": "default",
+        "font_families": {
+            "default": {"primary": "Calibri", "fallback": "Arial, sans-serif"},
+            "mono_code": {"primary": "Consolas", "fallback": "monospace"},
+        },
+        "typography": {"scales": scales},
+        "palette": {
+            "page": {
+                "background": [255, 255, 255], "text": [0, 0, 0],
+                "header_color": [0, 33, 126],
+            },
+            "code": {"background": [245, 245, 245], "text": [0, 0, 0]},
+            "border_color": [200, 200, 200], "caption_color": [96, 96, 96],
+            "colors": {
+                "primary": [0, 33, 126], "secondary": [9, 105, 218],
+                "quaternary": [202, 154, 36],
+            },
+        },
+        "callouts": {"types": _CALLOUTS},
+    }
+    (user_dir / "from-papers.epyson").write_text(
+        json.dumps(nested), encoding="utf-8"
+    )
+    theme = epyson.load_all_themes()["from-papers"]
+    assert theme.display_name == "From Papers"
+    assert theme.css_vars["font-family-text"] == '"Calibri", Arial, sans-serif'
+    assert theme.css_vars["link"] == "#0969da"

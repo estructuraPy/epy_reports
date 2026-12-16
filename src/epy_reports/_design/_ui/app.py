@@ -16,6 +16,7 @@ from epy_export import ORGANIZATION, apply_chrome
 from epy_export.epy_suite_connect import (
     DiagramError,
     FileAssociation,
+    ThemeController,
     appearance_label,
     delete_template,
     file_association,
@@ -56,6 +57,7 @@ from epy_reports._core._export._diagrams import (
     set_identity as set_diagram_identity,
 )
 from epy_reports._core._export._renderer import export_docx, render_markdown
+from epy_reports._core._export._theme_store import ReportsThemeStore
 from epy_reports._core._utils._design import document_css
 from epy_reports._design._ui.about_dialog import _load_branding_pixmap
 from epy_reports._design._ui.tab import MarkdownTab
@@ -244,6 +246,7 @@ class MarkdownWindow(QMainWindow):
 
         self.setStatusBar(QStatusBar(self))
 
+        self._settings = QSettings(ORGANIZATION, "epy_reports")
         self._build_actions()
         self._build_format_actions()
         self._build_insert_actions()
@@ -259,7 +262,6 @@ class MarkdownWindow(QMainWindow):
         self._exports_in_flight = 0
 
         # Load persisted theme (defaults to EPY when nothing is saved).
-        self._settings = QSettings(ORGANIZATION, "epy_reports")
         self._current_theme: themes.Theme = themes.get(
             _startup_choice(
                 self._settings, "theme", themes.THEMES, themes.first_id()
@@ -398,10 +400,19 @@ class MarkdownWindow(QMainWindow):
                 i18n.tr("Requires the epy-docs package")
             )
 
-        # Theme radio actions (one per registered theme, exclusive group).
-        self._build_theme_actions()
+        # The shared theme menu, browser and editor, over this
+        # application's own themes.
+        self.theme_controller = ThemeController(
+            QApplication.instance(),
+            self._settings,
+            language=i18n.current_language(),
+            on_apply=lambda theme_id: self._apply_theme(theme_id),
+            parent=self,
+            store=ReportsThemeStore(),
+        )
+        self.theme_menu = QMenu("Themes", self)
 
-        # Custom-theme editor actions (live in the Theme submenu).
+        # The appearance galleries and the startup default.
         self.act_identity_gallery = QAction("Choose identity…", self)
         self.act_identity_gallery.triggered.connect(
             lambda: self._open_appearance_gallery("identity")
@@ -410,14 +421,6 @@ class MarkdownWindow(QMainWindow):
         self.act_format_gallery.triggered.connect(
             lambda: self._open_appearance_gallery("format")
         )
-        self.act_new_theme = QAction("New theme…", self)
-        self.act_new_theme.triggered.connect(
-            lambda: self._open_theme_editor(edit_id=None)
-        )
-        self.act_edit_theme = QAction("Edit current theme…", self)
-        self.act_edit_theme.triggered.connect(self._edit_current_theme)
-        self.act_delete_theme = QAction("Delete custom theme…", self)
-        self.act_delete_theme.triggered.connect(self._delete_custom_theme)
         self.act_default_theme = QAction(
             "Use current appearance as default", self
         )
@@ -786,9 +789,11 @@ class MarkdownWindow(QMainWindow):
         self.guide_action = self.guide_dock.toggleViewAction()
         self.guide_action.setText(i18n.tr("Step by step"))
         self.view_menu.addAction(self.guide_action)
-        self.theme_sub = self.view_menu.addMenu("Appearance")
-        self.custom_theme_menu = QMenu("Custom themes", self)
-        self._populate_theme_menu()
+        self.view_menu.addAction(self.act_identity_gallery)
+        self.view_menu.addAction(self.act_format_gallery)
+        self.view_menu.addMenu(self.theme_menu)
+        self.theme_controller.attach(self.theme_menu)
+        self.view_menu.addAction(self.act_default_theme)
         self.view_menu.addSeparator()
         self.view_menu.addAction(self.act_page_view)
         self.view_menu.addAction(self.act_autosave)
@@ -892,6 +897,7 @@ class MarkdownWindow(QMainWindow):
             menu.setTitle(i18n.tr(english))
         for btn, english in getattr(self, "_toolbar_buttons", []):
             btn.setText(i18n.tr(english))
+        self.theme_controller.set_language(i18n.current_language())
         self._sync_language_menu()
         # Re-render every open preview: numbered captions and index
         # titles follow the app language when the document has no lang:.
@@ -1029,8 +1035,8 @@ class MarkdownWindow(QMainWindow):
 
         self._refresh_document_theme()
 
-        if theme.id in self.theme_actions:
-            self.theme_actions[theme.id].setChecked(True)
+        for theme_id, action in self.theme_controller.actions.items():
+            action.setChecked(theme_id == theme.id)
 
         if persist:
             self._settings.setValue("theme", theme.id)
@@ -1085,62 +1091,11 @@ class MarkdownWindow(QMainWindow):
             if isinstance(widget, MarkdownTab):
                 widget.set_theme_css(css, page_bg)
 
-    def _build_theme_actions(self) -> None:
-        """(Re)create the exclusive group of custom-theme radio actions.
-
-        Only the custom themes are listed here: an identity is chosen
-        from its thumbnail in the gallery, and a custom theme has none.
-        """
-        self.theme_group = QActionGroup(self)
-        self.theme_group.setExclusive(True)
-        self.theme_actions: dict[str, QAction] = {}
-        for theme_id in sorted(themes.user_theme_ids()):
-            theme = themes.get(theme_id)
-            act = QAction(theme.display_name, self, checkable=True)
-            act.setData(theme.id)
-            self.theme_group.addAction(act)
-            self.theme_actions[theme.id] = act
-        self.theme_group.triggered.connect(
-            lambda action: self._apply_theme(action.data())
-        )
-
-    def _populate_theme_menu(self) -> None:
-        """Fill the Appearance submenu: the two galleries + custom themes."""
-        self.theme_sub.clear()
-        self.theme_sub.addAction(self.act_identity_gallery)
-        self.theme_sub.addAction(self.act_format_gallery)
-        self.custom_theme_menu.clear()
-        for act in self.theme_group.actions():
-            self.custom_theme_menu.addAction(act)
-        self.custom_theme_menu.setEnabled(bool(self.theme_group.actions()))
-        self.theme_sub.addMenu(self.custom_theme_menu)
-        self.theme_sub.addSeparator()
-        self.theme_sub.addAction(self.act_new_theme)
-        self.theme_sub.addAction(self.act_edit_theme)
-        self.theme_sub.addAction(self.act_delete_theme)
-        self.theme_sub.addAction(self.act_default_theme)
-
-    def _refresh_themes(self, select_id: str | None = None) -> None:
-        """Reload bundled + user themes and rebuild the Theme submenu."""
-        # Drop the soon-to-be-replaced theme actions from the i18n map so
-        # _retranslate_ui never touches deleted QAction objects.
-        for act in self.theme_group.actions():
-            self._tr_actions.pop(act, None)
-        themes.reload()
-        self._build_theme_actions()
-        self._populate_theme_menu()
-        # Register the new theme actions for live retranslation.
-        for act in self.theme_group.actions():
-            self._tr_actions[act] = act.text()
-        if i18n.current_language() != "en":
-            self._retranslate_ui()
-        if select_id:
-            self._apply_theme(select_id)
-
     def _set_default_theme(self) -> None:
         """Remember the active identity and page format as the defaults."""
         self._settings.setValue("theme_default", self._current_theme.id)
         self._settings.setValue("page_format_default", self._page_format)
+        self.theme_controller.sync()
 
     def _open_appearance_gallery(self, axis: str) -> None:
         """Choose an identity or a page format from its thumbnails.
@@ -1189,66 +1144,6 @@ class MarkdownWindow(QMainWindow):
         kind = dialog.selected_kind()
         if kind:
             self._on_active_tab("insert_design_block", kind)
-
-    def _open_theme_editor(self, edit_id: str | None = None) -> None:
-        """Open the theme editor; on save, persist and select the theme."""
-        from epy_reports._design._ui.theme_editor_dialog import (  # noqa: PLC0415
-            ThemeEditorDialog,
-        )
-
-        dialog = ThemeEditorDialog(
-            self, base_theme_id=self._current_theme.id, edit_id=edit_id
-        )
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        try:
-            theme_id = themes.save_user_theme(dialog.epyson_payload())
-        except OSError as exc:
-            QMessageBox.warning(self, APP_NAME, str(exc))
-            return
-        self._refresh_themes(select_id=theme_id)
-        self.statusBar().showMessage(
-            i18n.tr("Theme saved: {name}").format(name=dialog.theme_name()),
-            3000,
-        )
-
-    def _edit_current_theme(self) -> None:
-        """Edit the active theme in place if custom, otherwise clone it."""
-        current = self._current_theme.id
-        edit_id = current if current in themes.user_theme_ids() else None
-        self._open_theme_editor(edit_id=edit_id)
-
-    def _delete_custom_theme(self) -> None:
-        """Delete a custom theme chosen from the user-generated set."""
-        from PySide6.QtWidgets import QInputDialog  # noqa: PLC0415
-
-        user_ids = sorted(themes.user_theme_ids())
-        if not user_ids:
-            QMessageBox.information(
-                self, APP_NAME, i18n.tr("No custom themes to delete.")
-            )
-            return
-        names = [themes.THEMES[i].display_name for i in user_ids]
-        choice, ok = QInputDialog.getItem(
-            self, i18n.tr("Delete custom theme…"),
-            i18n.tr("Theme:"), names, 0, False,
-        )
-        if not ok:
-            return
-        theme_id = user_ids[names.index(choice)]
-        confirm = QMessageBox.question(
-            self, APP_NAME,
-            i18n.tr("Delete the custom theme {name}?").format(name=choice),
-        )
-        if confirm != QMessageBox.StandardButton.Yes:
-            return
-        themes.delete_user_theme(theme_id)
-        fallback = (
-            themes.first_id()
-            if self._current_theme.id == theme_id
-            else self._current_theme.id
-        )
-        self._refresh_themes(select_id=fallback)
 
     def _toggle_page_view(self, enabled: bool) -> None:
         """Toggle A4 page view on every tab and persist the choice."""

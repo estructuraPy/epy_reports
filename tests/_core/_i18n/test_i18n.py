@@ -225,7 +225,6 @@ def test_new_spanish_ui_keys_are_present_and_translated():
         "Choose page format…",
         "Use current appearance as default",
         "Appearance",
-        "Custom themes",
         "Page format: {name}",
         "Design block…",
         "Disclosure",
@@ -248,11 +247,6 @@ def test_new_spanish_ui_keys_are_present_and_translated():
             "Nothing to cite yet. Add a figure / table / equation / "
             "section heading, or link a bibliography (.bib)."
         ),
-        (
-            "Body text with a <a href='#'>link</a> and "
-            "<code>inline code</code>."
-        ),
-        "Note callout",
         "Identities",
         "Page formats",
         "Choose an identity:",

@@ -15,20 +15,23 @@ from epy_reports._core._loaders import _loader
 # ---------------------------------------------------------------------------
 
 
-def test_write_then_read_user_theme_json_round_trips(tmp_path):
-    """A written user theme file reads back with the same payload."""
+def test_write_user_theme_json_round_trips_with_leaf_objects_inline(tmp_path):
+    """A written theme reads back equal; a leaf object is one line."""
     path = tmp_path / "custom.epyson"
-    payload = {"layout_name": "custom", "display_name": "Custom"}
+    payload = {
+        "display_name": "Custom",
+        "palette": {"primary": "#112233", "text": "#000000"},
+        "typography": {
+            "fonts": {"text": "A", "code": "B"},
+            "scales": {"h1": {"size": 20, "weight": 700}},
+        },
+    }
     _loader.write_user_theme_json(path, payload)
-    assert _loader.read_user_theme_json(path) == payload
-
-
-def test_read_user_theme_json_bad_json_raises(tmp_path):
-    """Malformed JSON on disk raises JSONDecodeError, not silently ignored."""
-    path = tmp_path / "broken.epyson"
-    path.write_text("{not valid json", encoding="utf-8")
-    with pytest.raises(json.JSONDecodeError):
-        _loader.read_user_theme_json(path)
+    text = path.read_text(encoding="utf-8")
+    assert json.loads(text) == payload
+    assert '"palette": {"primary": "#112233", "text": "#000000"}' in text
+    assert '"fonts": {"text": "A", "code": "B"}' in text
+    assert '"h1": {"size": 20, "weight": 700}' in text
 
 
 def test_list_user_theme_files_empty_dir_absent(tmp_path):

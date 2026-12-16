@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from epy_export.epy_suite_connect import identity_ids
 from epy_export.epy_suite_connect import (
     list_templates as _tpl_list_templates,
 )
@@ -134,12 +135,6 @@ def test_welcome_text_is_loaded():
     assert "__EPY_LOGO__" not in app_mod.WELCOME_TEXT
 
 
-def test_theme_actions_list_only_the_custom_themes(window):
-    """Identities are chosen from thumbnails; only custom themes are radios."""
-    from epy_reports._core._export import _themes as themes
-
-    assert set(window.theme_actions) == set(themes.user_theme_ids())
-    assert not window.custom_theme_menu.isEnabled() or window.theme_actions
 
 
 # ---------------------------------------------------------------------------
@@ -1066,12 +1061,6 @@ def test_resolve_reference_doc_returns_none_on_lookup_failure(
 # ---------------------------------------------------------------------------
 
 
-def test_refresh_themes_selects_the_given_id(window):
-    from epy_reports._core._export import _themes as themes
-
-    target = next(iter(themes.THEMES))
-    window._refresh_themes(select_id=target)
-    assert window._current_theme.id == target
 
 
 def _exec_choosing(item_id, result):
@@ -1192,10 +1181,6 @@ def test_a_custom_theme_is_used_as_it_is_and_disables_the_format_chooser(
     assert window._document_theme is not window._current_theme
 
 
-def test_the_appearance_menu_offers_both_galleries(window):
-    actions = window.theme_sub.actions()
-    assert window.act_identity_gallery in actions
-    assert window.act_format_gallery in actions
 
 
 def test_the_startup_choice_prefers_the_default_then_the_last_choice():
@@ -1335,131 +1320,12 @@ def test_open_design_block_picker_cancelled_inserts_nothing(window):
     assert tab.editor.toPlainText() == ""
 
 
-def test_open_theme_editor_save_failure_warns(window):
-    """A save_user_theme OSError (e.g. a read-only config dir) is shown
-    to the user instead of propagating."""
-    from epy_reports._core._export import _themes as themes
-
-    class _FakeEditor:
-        def __init__(self, *a, **k):
-            pass
-
-        def exec(self):
-            return QDialog.DialogCode.Accepted
-
-        def epyson_payload(self):
-            return {}
-
-        def theme_name(self):
-            return "Broken"
-
-    with patch(
-        "epy_reports._design._ui.theme_editor_dialog.ThemeEditorDialog",
-        _FakeEditor,
-    ), patch.object(
-        themes, "save_user_theme",
-        side_effect=OSError("disk full"),
-    ), patch.object(app_mod.QMessageBox, "warning") as warn:
-        window._open_theme_editor()
-    warn.assert_called_once()
 
 
-def test_delete_custom_theme_no_custom_themes_informs(window):
-    with patch.object(app_mod.QMessageBox, "information") as info:
-        window._delete_custom_theme()
-    info.assert_called_once()
 
 
-def test_delete_custom_theme_picker_cancelled(window, tmp_path, monkeypatch):
-    from epy_reports._core._export import _epyson as epyson
-    from epy_reports._core._export import _themes as themes
-
-    monkeypatch.setattr(epyson, "user_themes_dir", lambda: tmp_path)
-    theme_id = themes.save_user_theme(
-        epyson.build_epyson(
-            {
-                "display_name": "Mine",
-                "page_bg": "#ffffff", "text": "#000000",
-                "heading": "#000000",
-                "primary": "#000000", "secondary": "#000000",
-                "border": "#cccccc",
-                "code_bg": "#eeeeee", "mark": "#ffff00",
-                "text_font": "Arial", "code_font": "Consolas",
-                "scales": {
-                    role: {"size": 12.0, "weight": "400"}
-                    for role in (
-                        "h1", "h2", "h3", "h4", "h5", "h6",
-                        "text", "caption",
-                    )
-                },
-                "callouts": {
-                    kind: {"bg": "#eeeeee", "border": "#000000"}
-                    for kind in (
-                        "note", "tip", "warning", "important", "caution"
-                    )
-                },
-            }
-        )
-    )
-    themes.reload()
-    try:
-        from PySide6.QtWidgets import QInputDialog
-
-        with patch.object(
-            QInputDialog, "getItem", return_value=("Mine", False)
-        ):
-            window._delete_custom_theme()
-        assert theme_id in themes.user_theme_ids()
-    finally:
-        themes.delete_user_theme(theme_id)
-        themes.reload()
 
 
-def test_delete_custom_theme_confirmed_removes_it(
-    window, tmp_path, monkeypatch
-):
-    from epy_reports._core._export import _epyson as epyson
-    from epy_reports._core._export import _themes as themes
-
-    monkeypatch.setattr(epyson, "user_themes_dir", lambda: tmp_path)
-    theme_id = themes.save_user_theme(
-        epyson.build_epyson(
-            {
-                "display_name": "Mine2",
-                "page_bg": "#ffffff", "text": "#000000",
-                "heading": "#000000",
-                "primary": "#000000", "secondary": "#000000",
-                "border": "#cccccc",
-                "code_bg": "#eeeeee", "mark": "#ffff00",
-                "text_font": "Arial", "code_font": "Consolas",
-                "scales": {
-                    role: {"size": 12.0, "weight": "400"}
-                    for role in (
-                        "h1", "h2", "h3", "h4", "h5", "h6",
-                        "text", "caption",
-                    )
-                },
-                "callouts": {
-                    kind: {"bg": "#eeeeee", "border": "#000000"}
-                    for kind in (
-                        "note", "tip", "warning", "important", "caution"
-                    )
-                },
-            }
-        )
-    )
-    themes.reload()
-    window._refresh_themes()
-    from PySide6.QtWidgets import QInputDialog
-
-    with patch.object(
-        QInputDialog, "getItem", return_value=("Mine2", True)
-    ), patch.object(
-        QMessageBox, "question",
-        return_value=QMessageBox.StandardButton.Yes,
-    ):
-        window._delete_custom_theme()
-    assert theme_id not in themes.user_theme_ids()
 
 
 # ---------------------------------------------------------------------------
@@ -2202,156 +2068,14 @@ def test_references_menu_lists_citations_from_linked_bib(window, tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_refresh_themes_retranslates_when_language_is_spanish(window):
-    window._set_language("es")
-    try:
-        window._refresh_themes()  # must not raise while relabeling
-        assert window.act_identity_gallery.text() != ""
-        assert window.act_format_gallery.text() != ""
-    finally:
-        window._set_language("en")
 
 
-def test_edit_current_theme_opens_editor_for_a_bundled_theme(window):
-    """A bundled (non-custom) theme is edited as a NEW theme (edit_id is
-    None), so the editor is opened without an existing custom id."""
-    seen = {}
-
-    class _FakeEditor:
-        def __init__(self, *a, **k):
-            seen["edit_id"] = k.get("edit_id")
-
-        def exec(self):
-            return QDialog.DialogCode.Rejected
-
-    with patch(
-        "epy_reports._design._ui.theme_editor_dialog.ThemeEditorDialog",
-        _FakeEditor,
-    ):
-        window._edit_current_theme()
-    assert seen["edit_id"] is None
 
 
-def test_open_theme_editor_cancelled_saves_nothing(window):
-    class _FakeEditor:
-        def __init__(self, *a, **k):
-            pass
-
-        def exec(self):
-            return QDialog.DialogCode.Rejected
-
-    with patch(
-        "epy_reports._design._ui.theme_editor_dialog.ThemeEditorDialog",
-        _FakeEditor,
-    ):
-        window._open_theme_editor()  # must not raise
 
 
-def test_open_theme_editor_save_success_refreshes_and_selects(
-    window, tmp_path, monkeypatch
-):
-    from epy_reports._core._export import _epyson as epyson
-    from epy_reports._core._export import _themes as themes
-
-    monkeypatch.setattr(epyson, "user_themes_dir", lambda: tmp_path)
-    payload = epyson.build_epyson(
-        {
-            "display_name": "Saved OK",
-            "page_bg": "#ffffff", "text": "#000000", "heading": "#000000",
-            "primary": "#000000", "secondary": "#000000",
-            "border": "#cccccc",
-            "code_bg": "#eeeeee", "mark": "#ffff00",
-            "text_font": "Arial", "code_font": "Consolas",
-            "scales": {
-                role: {"size": 12.0, "weight": "400"}
-                for role in (
-                    "h1", "h2", "h3", "h4", "h5", "h6", "text", "caption",
-                )
-            },
-            "callouts": {
-                kind: {"bg": "#eeeeee", "border": "#000000"}
-                for kind in (
-                    "note", "tip", "warning", "important", "caution"
-                )
-            },
-        }
-    )
-
-    class _FakeEditor:
-        def __init__(self, *a, **k):
-            pass
-
-        def exec(self):
-            return QDialog.DialogCode.Accepted
-
-        def epyson_payload(self):
-            return payload
-
-        def theme_name(self):
-            return "Saved OK"
-
-    try:
-        with patch(
-            "epy_reports._design._ui.theme_editor_dialog.ThemeEditorDialog",
-            _FakeEditor,
-        ):
-            window._open_theme_editor()
-        assert window._current_theme.display_name == "Saved OK"
-        assert "Theme saved" in window.statusBar().currentMessage()
-    finally:
-        for theme_id in list(themes.user_theme_ids()):
-            themes.delete_user_theme(theme_id)
-        themes.reload()
 
 
-def test_delete_custom_theme_confirm_declined_keeps_it(
-    window, tmp_path, monkeypatch
-):
-    from epy_reports._core._export import _epyson as epyson
-    from epy_reports._core._export import _themes as themes
-
-    monkeypatch.setattr(epyson, "user_themes_dir", lambda: tmp_path)
-    theme_id = themes.save_user_theme(
-        epyson.build_epyson(
-            {
-                "display_name": "KeepMe",
-                "page_bg": "#ffffff", "text": "#000000",
-                "heading": "#000000",
-                "primary": "#000000", "secondary": "#000000",
-                "border": "#cccccc",
-                "code_bg": "#eeeeee", "mark": "#ffff00",
-                "text_font": "Arial", "code_font": "Consolas",
-                "scales": {
-                    role: {"size": 12.0, "weight": "400"}
-                    for role in (
-                        "h1", "h2", "h3", "h4", "h5", "h6",
-                        "text", "caption",
-                    )
-                },
-                "callouts": {
-                    kind: {"bg": "#eeeeee", "border": "#000000"}
-                    for kind in (
-                        "note", "tip", "warning", "important", "caution"
-                    )
-                },
-            }
-        )
-    )
-    themes.reload()
-    try:
-        from PySide6.QtWidgets import QInputDialog
-
-        with patch.object(
-            QInputDialog, "getItem", return_value=("KeepMe", True)
-        ), patch.object(
-            QMessageBox, "question",
-            return_value=QMessageBox.StandardButton.No,
-        ):
-            window._delete_custom_theme()
-        assert theme_id in themes.user_theme_ids()
-    finally:
-        themes.delete_user_theme(theme_id)
-        themes.reload()
 
 
 # ---------------------------------------------------------------------------
@@ -3044,115 +2768,16 @@ def test_run_gui_studio_door_swallows_its_own_failure(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_open_theme_editor_saves_and_selects(window, monkeypatch):
-    """Accepting the editor saves the payload and selects the new theme."""
-    from epy_reports._core._export import _themes as themes
-
-    payload = {"display_name": "Brand New"}
-
-    class _FakeEditor:
-        def __init__(self, *a, **k):
-            pass
-
-        def exec(self):
-            return QDialog.DialogCode.Accepted
-
-        def epyson_payload(self):
-            return payload
-
-        def theme_name(self):
-            return "Brand New"
-
-    captured = {}
-
-    def _save(p):
-        captured["payload"] = p
-        return "brand-new"
-
-    def _refresh(select_id=None):
-        captured["select"] = select_id
-
-    monkeypatch.setattr(themes, "save_user_theme", _save)
-    monkeypatch.setattr(window, "_refresh_themes", _refresh)
-    with patch(
-        "epy_reports._design._ui.theme_editor_dialog.ThemeEditorDialog",
-        _FakeEditor,
-    ):
-        window._open_theme_editor(edit_id=None)
-    assert captured["payload"] is payload
-    assert captured["select"] == "brand-new"
 
 
-def test_open_theme_editor_cancel_does_nothing(window):
-    """Cancelling the editor saves nothing."""
-    class _FakeEditor:
-        def __init__(self, *a, **k):
-            pass
-
-        def exec(self):
-            return QDialog.DialogCode.Rejected
-
-    with patch(
-        "epy_reports._design._ui.theme_editor_dialog.ThemeEditorDialog",
-        _FakeEditor,
-    ), patch("epy_reports._core._export._themes.save_user_theme") as save:
-        window._open_theme_editor()
-    save.assert_not_called()
 
 
-def test_edit_current_theme_routes_to_editor(window, monkeypatch):
-    """Editing the current theme opens the editor with an edit id or None."""
-    seen = {}
-    monkeypatch.setattr(
-        window, "_open_theme_editor",
-        lambda edit_id=None: seen.setdefault("edit", edit_id),
-    )
-    window._edit_current_theme()
-    assert "edit" in seen
 
 
-def test_delete_custom_theme_none_available(window, monkeypatch):
-    """With no custom themes, the user is informed and nothing is deleted."""
-    from epy_reports._core._export import _themes as themes
-
-    monkeypatch.setattr(themes, "user_theme_ids", set)
-    with patch.object(QMessageBox, "information") as info:
-        window._delete_custom_theme()
-    info.assert_called_once()
 
 
-def test_delete_custom_theme_confirmed(window, monkeypatch):
-    """A confirmed delete removes the chosen custom theme."""
-    from epy_reports._core._export import _themes as themes
-
-    monkeypatch.setattr(themes, "user_theme_ids", lambda: {"mine"})
-    monkeypatch.setitem(
-        themes.THEMES, "mine",
-        themes.Theme("mine", "Mine", {}, {}),
-    )
-    deleted = {}
-    monkeypatch.setattr(
-        themes, "delete_user_theme",
-        lambda tid: deleted.setdefault("id", tid),
-    )
-    monkeypatch.setattr(window, "_refresh_themes", lambda select_id=None: None)
-    with patch(
-        "PySide6.QtWidgets.QInputDialog.getItem",
-        return_value=("Mine", True),
-    ), patch.object(
-        QMessageBox, "question",
-        return_value=QMessageBox.StandardButton.Yes,
-    ):
-        window._delete_custom_theme()
-    assert deleted["id"] == "mine"
 
 
-def test_refresh_themes_rebuilds_actions(window):
-    """Refreshing themes rebuilds the radio actions without raising."""
-    window._refresh_themes()
-    from epy_reports._core._export import _themes as themes
-
-    assert set(window.theme_actions) == set(themes.user_theme_ids())
 
 
 # ---------------------------------------------------------------------------
@@ -3476,3 +3101,167 @@ def test_applying_a_theme_sets_the_diagram_identity(window, monkeypatch):
     monkeypatch.setattr(app_mod, "set_diagram_identity", seen.append)
     window._refresh_document_theme()
     assert seen == [window._current_theme.id]
+
+
+# ---------------------------------------------------------------------------
+# Themes: the shared menu, browser and editor over this app's own store
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def user_dir(tmp_path, monkeypatch):
+    """Keep the custom themes of a test in its own folder."""
+    from epy_reports._core._export import _epyson
+
+    target = tmp_path / "themes"
+    monkeypatch.setattr(_epyson, "user_themes_dir", lambda: target)
+    return target
+
+
+def _accepting_editor(name: str | None):
+    """Return a stand-in for the editor's ``exec`` that accepts it.
+
+    Args:
+        name: Typed into the name field first; ``None`` leaves it as is.
+    """
+
+    def fake_exec(self):
+        if name is not None:
+            self.name_edit.setText(name)
+        return QDialog.DialogCode.Accepted
+
+    return fake_exec
+
+
+def test_the_theme_menu_offers_every_identity_and_custom_theme(window):
+    controller = window.theme_controller
+    assert set(controller.actions) == set(controller.store.ids())
+    assert set(identity_ids()) <= set(controller.actions)
+
+
+def test_the_theme_menu_ticks_the_applied_theme(window):
+    target = next(i for i in identity_ids() if i != window._current_theme.id)
+    window._apply_theme(target, persist=False)
+    actions = window.theme_controller.actions
+    ticked = [i for i, a in actions.items() if a.isChecked()]
+    assert ticked == [target]
+
+
+def test_choosing_a_theme_in_the_menu_applies_it(window):
+    target = next(i for i in identity_ids() if i != window._current_theme.id)
+    window.theme_controller.actions[target].trigger()
+    assert window._current_theme.id == target
+
+
+def test_the_appearance_actions_live_in_the_view_menu(window):
+    actions = window.view_menu.actions()
+    assert window.act_identity_gallery in actions
+    assert window.act_format_gallery in actions
+    assert window.act_default_theme in actions
+    assert window.theme_menu.menuAction() in actions
+
+
+def test_a_new_theme_is_saved_by_the_shared_editor_and_selected(
+    window, user_dir
+):
+    from epy_export.epy_suite_connect import ThemeEditorDialog
+
+    from epy_reports._core._export import _themes as themes
+
+    editor = _accepting_editor("My Theme")
+    with patch.object(ThemeEditorDialog, "exec", editor):
+        window.theme_controller.create()
+    assert (user_dir / "my-theme.epyson").is_file()
+    assert "my-theme" in themes.THEMES
+    assert window._current_theme.id == "my-theme"
+    assert window._current_theme.display_name == "My Theme"
+    assert "my-theme" in window.theme_controller.actions
+
+
+def test_a_cancelled_editor_saves_nothing(window, user_dir):
+    from epy_export.epy_suite_connect import ThemeEditorDialog
+
+    before = window._current_theme.id
+    with patch.object(
+        ThemeEditorDialog, "exec", lambda self: QDialog.DialogCode.Rejected
+    ):
+        window.theme_controller.create()
+    assert not user_dir.exists()
+    assert window._current_theme.id == before
+
+
+def test_a_save_that_cannot_be_written_is_shown(
+    window, user_dir, monkeypatch
+):
+    from epy_export.epy_suite_connect import ThemeEditorDialog
+
+    from epy_reports._core._export import _themes as themes
+
+    def refuse(*args, **kwargs):
+        raise OSError("the folder is read-only")
+
+    shown = []
+    monkeypatch.setattr(themes, "save_user_theme", refuse)
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        staticmethod(lambda *a: shown.append(str(a[2]))),
+    )
+    with patch.object(ThemeEditorDialog, "exec", _accepting_editor("Any")):
+        window.theme_controller.create()
+    assert shown == ["the folder is read-only"]
+
+
+def test_a_custom_theme_is_edited_in_place(window, user_dir):
+    from epy_export.epy_suite_connect import ThemeEditorDialog
+
+    from epy_reports._core._export import _themes as themes
+
+    store = window.theme_controller.store
+    first = next(iter(identity_ids()))
+    store.save(
+        "Mine", store.palette(first), theme_id=None, document_layout=first,
+        typography=None, callouts=None,
+    )
+    editor = _accepting_editor("Mine Renamed")
+    with patch.object(ThemeEditorDialog, "exec", editor):
+        window.theme_controller.edit("mine")
+    assert themes.get("mine").display_name == "Mine Renamed"
+    assert window._current_theme.id == "mine"
+    assert sorted(p.name for p in user_dir.glob("*.epyson")) == ["mine.epyson"]
+
+
+def test_a_custom_theme_is_deleted_only_when_confirmed(window, user_dir):
+    from epy_reports._core._export import _themes as themes
+
+    store = window.theme_controller.store
+    first = next(iter(identity_ids()))
+    store.save(
+        "Gone", store.palette(first), theme_id=None, document_layout=first,
+        typography=None, callouts=None,
+    )
+    with patch.object(
+        QMessageBox, "question", return_value=QMessageBox.StandardButton.No
+    ):
+        window.theme_controller.delete("gone")
+    assert "gone" in themes.THEMES
+    with patch.object(
+        QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes
+    ):
+        window.theme_controller.delete("gone")
+    assert "gone" not in themes.THEMES
+    assert not (user_dir / "gone.epyson").exists()
+
+
+def test_the_default_marker_follows_the_default_action(window):
+    window._set_default_theme()
+    controller = window.theme_controller
+    assert controller.default() == window._current_theme.id
+    assert controller.default_action.isChecked()
+
+
+def test_the_theme_menu_follows_the_language(window):
+    english = window.theme_menu.title()
+    window._set_language("es")
+    assert window.theme_controller.language == "es"
+    assert window.theme_menu.title() != english

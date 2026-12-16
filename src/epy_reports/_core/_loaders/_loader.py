@@ -15,27 +15,28 @@ from pathlib import Path
 from typing import Any
 
 
-def read_user_theme_json(path: Path) -> dict[str, Any]:
-    """Load and parse a user theme ``.epyson`` file from disk.
+def _emit(value: Any, level: int) -> str:
+    """Serialize ``value`` indented, keeping each leaf object on one line.
 
-    Args:
-        path: Path to the user theme file.
-
-    Returns:
-        Parsed JSON content.
-
-    Raises:
-        OSError: If ``path`` cannot be read.
-        json.JSONDecodeError: If ``path`` does not contain valid JSON.
+    A leaf object holds only scalars, so it is written inline; any object
+    that holds another object is expanded, one member per line.
     """
-    return json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict) or not any(
+        isinstance(item, dict | list) for item in value.values()
+    ):
+        return json.dumps(value, ensure_ascii=False, separators=(", ", ": "))
+    pad = "  " * (level + 1)
+    members = [
+        f"{pad}{json.dumps(key, ensure_ascii=False)}: "
+        f"{_emit(item, level + 1)}"
+        for key, item in value.items()
+    ]
+    return "{\n" + ",\n".join(members) + "\n" + "  " * level + "}"
 
 
 def write_user_theme_json(path: Path, payload: dict[str, Any]) -> None:
-    """Serialize ``payload`` as pretty JSON and write it to ``path``."""
-    path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    """Serialize ``payload`` as JSON, leaf objects inline, to ``path``."""
+    path.write_text(_emit(payload, 0) + "\n", encoding="utf-8")
 
 
 def list_user_theme_files(directory: Path) -> list[Path]:
