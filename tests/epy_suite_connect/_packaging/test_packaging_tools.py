@@ -459,6 +459,8 @@ def test_main_renders_english_and_spanish_screenshots(
         assert exit_code == 0
         assert (tmp_path / "shots" / "editor.png").is_file()
         assert (tmp_path / "shots" / "editor_es.png").is_file()
+        assert (tmp_path / "shots" / "dlg_theme.png").is_file()
+        assert (tmp_path / "shots" / "dlg_theme_es.png").is_file()
     finally:
         i18n.set_language("en")
         qapp.processEvents()  # let the scheduled app.quit() singleShot fire
@@ -601,6 +603,33 @@ class _FakeWindow:
         return _FakePixmap()
 
 
+class _FakeThemeEditor:
+    """Stands in for the shared theme editor: records how it was built."""
+
+    built: list[dict] = []
+
+    def __init__(self, parent, **options) -> None:
+        self.built.append(options)
+
+    def setModal(self, flag) -> None:
+        pass
+
+    def setAttribute(self, *args) -> None:
+        pass
+
+    def show(self) -> None:
+        pass
+
+    def grab(self) -> _FakePixmap:
+        return _FakePixmap()
+
+    def close(self) -> None:
+        pass
+
+    def deleteLater(self) -> None:
+        pass
+
+
 class _StopError(Exception):
     """Raised by a stub to end ``main`` once the theme is chosen."""
 
@@ -668,6 +697,11 @@ def test_capture_screenshots_trailer_bootstraps_a_fresh_qapplication(
     monkeypatch.setattr(_design, "document_css", lambda theme: "")
     monkeypatch.setattr(QtCore, "QTimer", types.SimpleNamespace(singleShot=lambda ms, cb: None))
 
+    import epy_export.epy_suite_connect as door
+
+    _FakeThemeEditor.built.clear()
+    monkeypatch.setattr(door, "ThemeEditorDialog", _FakeThemeEditor)
+
     fake_file = _fake_packaging_file(
         tmp_path, "packaging_tools", "capture_screenshots.py"
     )
@@ -680,4 +714,7 @@ def test_capture_screenshots_trailer_bootstraps_a_fresh_qapplication(
     shots = tmp_path / "src" / "epy_reports" / "_config" / "_media"
     assert (shots / "editor.png").is_file()
     assert (shots / "editor_es.png").is_file()
+    assert (shots / "dlg_theme.png").is_file()
+    assert (shots / "dlg_theme_es.png").is_file()
+    assert [o["language"] for o in _FakeThemeEditor.built] == ["en", "es"]
     capsys.readouterr()
