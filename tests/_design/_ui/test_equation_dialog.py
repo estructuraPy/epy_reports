@@ -85,3 +85,62 @@ def test_opening_closing_delimiters(qapp):
     lines = md.split("\n")
     assert lines[0] == "$$"
     assert lines[-1] == "$$ {#eq-1}"
+
+
+# ---------------------------------------------------------------------------
+# Palette: read from its owner (epy_docs) through the bridge
+# ---------------------------------------------------------------------------
+
+
+def test_equation_dialog_has_one_tab_per_owner_category(qapp):
+    """The dialog exposes one tab per category the owner publishes."""
+    from epy_reports._core import _i18n as i18n
+    from epy_reports.epy_suite_connect._adapters import docs_bridge
+
+    dlg = EquationDialog()
+    categories = docs_bridge.symbol_categories(i18n.current_language())
+    assert categories
+    assert dlg.catalog_tabs.count() == len(categories)
+    tabs = dlg.catalog_tabs
+    names = [tabs.tabText(i) for i in range(tabs.count())]
+    assert names == [category.name for category in categories]
+
+
+def test_equation_dialog_insert_appends_latex(qapp):
+    """_insert puts the LaTeX source at the body_edit caret."""
+    dlg = EquationDialog()
+    dlg.body_edit.setPlainText("")
+    dlg._insert(r"\sigma_{ij}")
+    assert r"\sigma_{ij}" in dlg.body_edit.toPlainText()
+
+
+def test_equation_dialog_insert_preserves_existing_body(qapp):
+    """Inserting at the caret preserves text before/after the caret."""
+    dlg = EquationDialog()
+    dlg.body_edit.setPlainText("E = mc^2")
+    cursor = dlg.body_edit.textCursor()
+    cursor.movePosition(cursor.MoveOperation.End)
+    dlg.body_edit.setTextCursor(cursor)
+    dlg._insert(r" + \hbar \omega")
+    assert dlg.body_edit.toPlainText() == r"E = mc^2 + \hbar \omega"
+
+
+def test_equation_dialog_build_markdown_after_insert(qapp):
+    """build_markdown still emits the canonical form after insertions."""
+    dlg = EquationDialog(default_id="hooke")
+    dlg.body_edit.setPlainText("")
+    dlg._insert(r"\sigma = E")
+    dlg._insert(r" \cdot \varepsilon")
+    md = dlg.build_markdown()
+    assert md == "$$\n\\sigma = E \\cdot \\varepsilon\n$$ {#eq-hooke}"
+
+
+def test_a_symbol_button_inserts_its_latex(qapp):
+    """Clicking a palette button inserts the owner's LaTeX source."""
+    from PySide6.QtWidgets import QPushButton
+
+    dlg = EquationDialog()
+    dlg.body_edit.setPlainText("")
+    first = dlg.catalog_tabs.widget(0).findChildren(QPushButton)[0]
+    first.click()
+    assert dlg.body_edit.toPlainText() == first.toolTip().split("\n")[-1]

@@ -337,3 +337,41 @@ def test_every_published_format_is_applicable_today():
     from epy_export.epy_suite_connect import format_ids
 
     assert docs_bridge.applicable_page_formats() == list(format_ids())
+
+
+def test_the_symbol_palette_comes_from_the_owner():
+    """The bridge returns the owner's categories and its symbol count."""
+    categories = docs_bridge.symbol_categories("en")
+    total = sum(len(category.symbols) for category in categories)
+    assert categories
+    assert total == docs_bridge.symbol_count() > 100
+    for category in categories:
+        assert category.name
+        for symbol in category.symbols:
+            assert symbol.label and symbol.latex and symbol.tooltip
+
+
+def test_the_palette_is_named_in_both_languages():
+    """Category names differ between es and en: both are real text."""
+    es = [category.name for category in docs_bridge.symbol_categories("es")]
+    en = [category.name for category in docs_bridge.symbol_categories("en")]
+    assert len(es) == len(en)
+    assert es != en
+
+
+def test_symbols_are_found_by_latex_source_and_case():
+    """The search matches the LaTeX source, case-insensitively."""
+    assert docs_bridge.find_symbols(r"\sigma", "en")
+    assert docs_bridge.find_symbols("ALPHA", "en") == (
+        docs_bridge.find_symbols("alpha", "en")
+    )
+
+
+def test_the_palette_refuses_loudly_without_the_engine(
+    monkeypatch: pytest.MonkeyPatch, engine_hidden: None
+) -> None:
+    """No second copy answers when the owner cannot be imported."""
+    for name in [m for m in sys.modules if m.startswith("epy_docs")]:
+        monkeypatch.delitem(sys.modules, name)
+    with pytest.raises(docs_bridge.BridgeUnavailableError):
+        docs_bridge.symbol_categories("en")

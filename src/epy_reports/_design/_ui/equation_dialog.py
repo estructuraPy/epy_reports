@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Any
+
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -17,7 +20,9 @@ from PySide6.QtWidgets import (
 )
 
 from epy_reports._core import _i18n as i18n
-from epy_reports._core._export._latex_catalog import CATALOG, LatexEntry
+from epy_reports.epy_suite_connect._adapters.docs_bridge import (
+    symbol_categories,
+)
 
 
 class EquationDialog(QDialog):
@@ -58,9 +63,9 @@ class EquationDialog(QDialog):
         form.addRow("Reference ID:", self.id_edit)
 
         self.catalog_tabs = QTabWidget(self)
-        for category, entries in CATALOG.items():
+        for category in symbol_categories(i18n.current_language()):
             self.catalog_tabs.addTab(
-                self._build_catalog_tab(entries), category
+                self._build_catalog_tab(category.symbols), category.name
             )
 
         buttons = QDialogButtonBox(
@@ -77,7 +82,7 @@ class EquationDialog(QDialog):
         layout.addWidget(buttons)
         i18n.translate_widget(self)
 
-    def _build_catalog_tab(self, entries: list[LatexEntry]) -> QWidget:
+    def _build_catalog_tab(self, entries: Sequence[Any]) -> QWidget:
         """Build a scroll-area + grid of insertion buttons for one tab."""
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)

@@ -9,7 +9,12 @@ The diagram vocabulary has one owner, ePy Docs (flowchart, gantt, mindmap,
 sequence, state, swimlane, timeline, tree), reached through ``epy_export``:
 its fences are expanded by :func:`expand_owner_diagrams`. ``mermaid`` and
 ``nomnoml`` are not owner kinds (they name a syntax and a UML notation the
-owner does not draw), so they stay here.
+owner does not draw), so they stay here. Re-pointing a ``mermaid`` fence at
+an owner kind needs a door ``diagram_kind_of(source)``: the owner's
+``start_keywords`` are private and several kinds open alike (``flowchart``,
+``swimlane`` and ``tree`` all accept ``graph``/``flowchart``), so guessing the
+kind here would be a second vocabulary. UML (``nomnoml``), class, ER and pie
+diagrams have no owner kind at all.
 """
 
 from __future__ import annotations

@@ -101,9 +101,6 @@ convention = "google"
 "tests/**" = ["D"]  # tests carry no docstring convention; legacy test docstrings predate D2xx
 "build.py" = ["D"]
 "epy_reports.spec" = ["D", "F821", "E501"]
-# Data catalog: one symbol entry per line (label + Spanish tooltip);
-# wrapping the rows to 79 chars would hurt, not help, readability.
-"src/epy_reports/_core/_export/_latex_catalog.py" = ["E501"]
 # Embedded JavaScript reflow script lives in a triple-quoted string;
 # its lines are JS, not Python, and must stay verbatim.
 "src/epy_reports/_core/_export/_template.py" = ["E501"]

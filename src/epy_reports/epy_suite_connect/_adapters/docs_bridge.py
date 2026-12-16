@@ -154,6 +154,43 @@ def load_identity(layout_id: str) -> LayoutIdentity:
     return LayoutIdentity(layout_id=layout_id, layout=layout, fonts=fonts)
 
 
+def symbol_categories(language: str) -> tuple[Any, ...]:
+    """Return the LaTeX symbol palette from its only owner, ePy Docs.
+
+    Args:
+        language: ``es`` or ``en``; names and tooltips come in it.
+
+    Returns:
+        The owner's ``SymbolCategory`` records (``category_id``,
+        ``name``, ``symbols`` of ``label``/``latex``/``tooltip``).
+
+    Raises:
+        BridgeUnavailableError: When ePy Docs cannot be reached.
+    """
+    door = load_backend(IDENTITY_DOOR, why="read the LaTeX symbol palette")
+    return tuple(door.latex_symbol_categories(language))
+
+
+def symbol_count() -> int:
+    """Return how many symbols the owner's palette holds.
+
+    Raises:
+        BridgeUnavailableError: When ePy Docs cannot be reached.
+    """
+    door = load_backend(IDENTITY_DOOR, why="count the LaTeX symbols")
+    return int(door.latex_symbol_count())
+
+
+def find_symbols(needle: str, language: str) -> tuple[tuple[str, Any], ...]:
+    """Return ``(category_id, symbol)`` pairs matching ``needle``.
+
+    Raises:
+        BridgeUnavailableError: When ePy Docs cannot be reached.
+    """
+    door = load_backend(IDENTITY_DOOR, why="search the LaTeX symbols")
+    return tuple(door.find_latex_symbols(needle, language))
+
+
 def applicable_page_formats() -> list[str]:
     """Return the page formats this application can apply end to end.
 
