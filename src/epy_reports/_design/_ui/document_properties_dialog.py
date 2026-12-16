@@ -5,13 +5,18 @@ the cover page, the reader's own cover PDF and annex PDFs, the running
 header (a 2x3 grid of cells), the footer, page numbers and page size —
 and returns them as a list of ``(field, value, raw)`` updates the
 caller writes into the YAML front matter with
-:func:`epy_reports._core._export._snippets.set_metadata_field`.
+:func:`epy_export.epy_suite_connect.set_metadata_field`.
 """
 
 from __future__ import annotations
 
 import json
 
+from epy_export.epy_suite_connect import (
+    is_truthy,
+    parse_header_cells,
+    parse_path_list,
+)
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -28,15 +33,9 @@ from PySide6.QtWidgets import (
 )
 
 from epy_reports._core import _i18n as i18n
-from epy_reports._core._export import _snippets as snippets
 
 _PAGE_SIZES = ["letter", "a4", "legal"]
 _PAGE_SIZE_LABELS = {"letter": "Letter", "a4": "A4", "legal": "Legal"}
-
-
-def _is_truthy(value: str) -> bool:
-    """Return True for the YAML-ish truthy strings."""
-    return value.strip().lower() in ("true", "yes", "1", "on")
 
 
 class DocumentPropertiesDialog(QDialog):
@@ -51,7 +50,7 @@ class DocumentPropertiesDialog(QDialog):
             parent: Optional parent widget.
             meta: Front-matter values of the current document (as parsed
                 by
-                :func:`epy_reports._core._export._snippets.parse_front_matter`).
+                :func:`epy_export.epy_suite_connect.parse_front_matter`).
         """
         super().__init__(parent)
         self.setWindowTitle("Document properties")
@@ -91,7 +90,7 @@ class DocumentPropertiesDialog(QDialog):
 
         # --- Cover page ---------------------------------------------------
         self.cover_check = QCheckBox("Render a dedicated cover page")
-        self.cover_check.setChecked(_is_truthy(self._orig.get("cover", "")))
+        self.cover_check.setChecked(is_truthy(self._orig.get("cover", "")))
         self.logo_edit = QLineEdit(self._orig.get("logo", ""))
         logo_btn = QPushButton("Browse…")
         logo_btn.clicked.connect(self._pick_logo)
@@ -129,7 +128,7 @@ class DocumentPropertiesDialog(QDialog):
         # PDFs joined at the back, before the stamping, so they are
         # numbered in continuity with the body under a generated section.
         self.annexes_edit = QLineEdit(
-            ", ".join(snippets.parse_path_list(self._orig.get("annexes", "")))
+            ", ".join(parse_path_list(self._orig.get("annexes", "")))
         )
         annexes_btn = QPushButton("Browse…")
         annexes_btn.clicked.connect(self._pick_annexes)
@@ -140,7 +139,7 @@ class DocumentPropertiesDialog(QDialog):
         annexes_row.addWidget(annexes_btn)
 
         # --- Running header (2 rows x 3 columns) --------------------------
-        cells = snippets.parse_header_cells(self._orig.get("header", ""))[:6]
+        cells = parse_header_cells(self._orig.get("header", ""))[:6]
         cells += [""] * (6 - len(cells))
         self.header_edits = [QLineEdit(cells[i]) for i in range(6)]
         placeholders = [
@@ -158,7 +157,7 @@ class DocumentPropertiesDialog(QDialog):
         self.footer_edit = QLineEdit(self._orig.get("footer", ""))
         self.page_numbers_check = QCheckBox('Stamp "Page X of Y"')
         self.page_numbers_check.setChecked(
-            _is_truthy(self._orig.get("page-numbers", ""))
+            is_truthy(self._orig.get("page-numbers", ""))
         )
         footer_box = QGroupBox("Footer")
         footer_grid = QGridLayout(footer_box)
@@ -270,7 +269,7 @@ class DocumentPropertiesDialog(QDialog):
         # it is written "[]" rather than left empty -- an empty
         # ``annexes:`` is how a dropped YAML block sequence looks, and
         # the export refuses on it.
-        annexes = snippets.parse_path_list(self.annexes_edit.text())
+        annexes = parse_path_list(self.annexes_edit.text())
         if annexes:
             out.append(
                 ("annexes", json.dumps(annexes, ensure_ascii=False), True)

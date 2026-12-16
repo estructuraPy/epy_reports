@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pypandoc
+from epy_export.epy_suite_connect import parse_front_matter, strip_front_matter
 
 from epy_reports._core._export._diagrams import (
     expand_owner_diagram_images,
@@ -31,10 +32,6 @@ from epy_reports._core._export._plotly import (
     expand_plotly,
     has_plotly,
     strip_plotly_for_export,
-)
-from epy_reports._core._export._snippets import (
-    parse_front_matter,
-    strip_front_matter,
 )
 from epy_reports._core._export._template import build_html_document
 

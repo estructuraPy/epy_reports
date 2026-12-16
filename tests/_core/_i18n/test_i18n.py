@@ -223,7 +223,6 @@ def test_new_spanish_ui_keys_are_present_and_translated():
     keys = [
         "Choose identity…",
         "Choose page format…",
-        "Use current appearance as default",
         "Appearance",
         "Page format: {name}",
         "Design block…",

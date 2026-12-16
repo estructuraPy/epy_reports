@@ -85,6 +85,11 @@ def _qt_session_teardown():
     app.processEvents()
     app.processEvents()
     shiboken6.delete(app)
+    # The web engine is gone now, so the preview files it held open can be
+    # removed: collecting the closed tabs runs their finalizers.
+    import gc  # noqa: PLC0415
+
+    gc.collect()
 
 
 @pytest.fixture(autouse=True, scope="session")

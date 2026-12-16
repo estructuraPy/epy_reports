@@ -592,6 +592,14 @@ def test_a_corrupt_file_is_skipped_and_its_siblings_still_load(user_dir):
     assert "corrupt" not in epyson.load_all_themes()
 
 
+def test_a_pending_replacement_file_is_not_read_as_a_theme(user_dir):
+    """A ``.new.epyson`` half-written replacement is never offered."""
+    good_id = _save("Settled")
+    original = user_dir / f"{good_id}.epyson"
+    (user_dir / f"{good_id}.new.epyson").write_bytes(original.read_bytes())
+    assert epyson.user_theme_ids() == {good_id}
+
+
 def test_a_theme_on_an_unpublished_identity_is_not_offered(user_dir):
     _save("Orphan", layout="not-an-identity")
     assert epyson.user_theme_ids() == set()

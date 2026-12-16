@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.resources
+import shutil
 import zipfile
 from pathlib import Path
 from typing import Any, cast
@@ -1217,6 +1218,29 @@ def test_expand_page_breaks_numbers_multiple_sections_in_order():
 # ---------------------------------------------------------------------------
 # _rasterize_svgs_for_docx
 # ---------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _rasterized_dirs_are_removed(monkeypatch):
+    """Remove every directory a direct ``_rasterize_svgs_for_docx`` call makes.
+
+    The function hands its temp directory to the caller (``export_docx``
+    removes it in a ``finally``); a test that calls it directly is that
+    caller and removes the directory once the test is done.
+    """
+    made: list[Path] = []
+    real = renderer._rasterize_svgs_for_docx
+
+    def tracked(source, base_dir):
+        out, tmp_dir = real(source, base_dir)
+        if tmp_dir is not None:
+            made.append(tmp_dir)
+        return out, tmp_dir
+
+    monkeypatch.setattr(renderer, "_rasterize_svgs_for_docx", tracked)
+    yield
+    for folder in made:
+        shutil.rmtree(folder, ignore_errors=True)
+
 
 _SMALL_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">'

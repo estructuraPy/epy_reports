@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import tempfile
 import time
+import types
 from unittest.mock import patch
 
 import pytest
@@ -919,7 +920,7 @@ def test_insert_cross_reference_inserts_label(tab):
             return QDialog.DialogCode.Accepted
 
         def selected_label(self):
-            from epy_reports._core._export._snippets import Label
+            from epy_export.epy_suite_connect import Label
 
             return Label(kind="fig", name="fig-1")
 
@@ -1028,6 +1029,65 @@ def test_preview_dir_is_removed_when_the_tab_is_destroyed(
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     qapp.processEvents()
     assert list(tmp_path.iterdir()) == []
+
+
+def _pump(qapp, ms: int) -> None:
+    from PySide6.QtCore import QElapsedTimer, QEventLoop
+
+    clock = QElapsedTimer()
+    clock.start()
+    while clock.elapsed() < ms:
+        qapp.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 20)
+
+
+def test_cleanup_sends_the_view_to_a_blank_page_before_removing_the_dir(
+    qapp, tab, monkeypatch
+):
+    """A loaded preview holds its file open; cleanup lets it go first.
+
+    Root cause of the temp-folder leak: ``rmtree(ignore_errors=True)``
+    silently kept ``preview.html`` while the web view still had the page
+    (and its history entry) alive.
+    """
+    tab.set_initial_text("# x\n", path=None)
+    calls: list[str] = []
+    monkeypatch.setattr(
+        tab.view, "setUrl", lambda url: calls.append(url.toString())
+    )
+    folder = tab._preview_tmp_dir
+    tab.cleanup_preview_tmp()
+    assert calls[0] == "about:blank"
+    assert not folder.exists()
+
+
+def test_cleanup_accepts_a_dir_that_is_already_gone(tab):
+    """Someone else removed the folder first: nothing to wait for."""
+    import shutil
+
+    tab.set_initial_text("# x\n", path=None)
+    shutil.rmtree(tab._preview_tmp_dir)
+    tab.cleanup_preview_tmp()
+    assert tab._preview_tmp_dir is None
+
+
+def test_cleanup_stops_waiting_when_the_view_never_answers(
+    qapp, tab, monkeypatch
+):
+    """A page file that stays locked cannot hang the close."""
+    tab.set_initial_text("# x\n", path=None)
+    monkeypatch.setattr(tab_mod, "_RELEASE_TIMEOUT_MS", 20)
+    monkeypatch.setattr(tab.view, "setUrl", lambda url: None)
+    folder = tab._preview_tmp_dir
+    real_rmtree = tab_mod.shutil.rmtree
+
+    def _locked(path, *args):
+        if path == folder and args == ():
+            raise PermissionError("held open")
+        return real_rmtree(path, *args)
+
+    monkeypatch.setattr(tab_mod.shutil, "rmtree", _locked)
+    tab.cleanup_preview_tmp()
+    assert tab._preview_tmp_dir is None
 
 
 def test_preview_dir_is_one_per_tab_not_one_per_render(
@@ -1147,6 +1207,13 @@ class _FakeTabView:
 
     def load(self, _url):
         self.loadFinished.emit_later(self._load_ok)
+
+    def setUrl(self, _url):  # noqa: N802 - Qt API name
+        """The blank page a closing tab navigates to."""
+
+    def history(self):
+        """The history a closing tab clears."""
+        return types.SimpleNamespace(clear=lambda: None)
 
     def page(self):
         return self._page

@@ -10,6 +10,7 @@ imports no Qt.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from epy_export.epy_suite_connect import UserTheme, theme_palette
@@ -18,7 +19,24 @@ from epy_reports._core._export import _themes as themes
 
 
 class ReportsThemeStore:
-    """The ``ThemeStore`` of this application."""
+    """The ``ThemeStore`` of this application.
+
+    It also owns the defaults beyond the theme (the door's
+    ``DefaultsOwner``): the page format in force is remembered together
+    with the theme by the one "set as default" entry of the theme menu.
+    """
+
+    def __init__(self, page_format: Callable[[], str]) -> None:
+        """Hold the way to ask which page format is in force.
+
+        Args:
+            page_format: Returns the id of the page format in force.
+        """
+        self._page_format = page_format
+
+    def extra_defaults(self) -> dict[str, str]:
+        """Return the settings key of the default page format and its value."""
+        return {"page_format_default": self._page_format()}
 
     def ids(self) -> list[str]:
         """Return the identities, then the custom themes."""

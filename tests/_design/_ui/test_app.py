@@ -2526,17 +2526,6 @@ def test_open_updates_opens_the_release_page(window, monkeypatch):
     assert calls == [("epy_reports", window)]
 
 
-def test_set_default_theme_remembers_the_current_theme(window):
-    """The default-theme action persists the active theme id."""
-    window._set_default_theme()
-    assert _ScratchSettings._store["theme_default"] == (
-        window._current_theme.id
-    )
-    assert _ScratchSettings._store["page_format_default"] == (
-        window._page_format
-    )
-
-
 # ---------------------------------------------------------------------------
 # Language header and manual tab creation
 # ---------------------------------------------------------------------------
@@ -3133,32 +3122,26 @@ def _accepting_editor(name: str | None):
     return fake_exec
 
 
-def test_the_theme_menu_offers_every_identity_and_custom_theme(window):
-    controller = window.theme_controller
-    assert set(controller.actions) == set(controller.store.ids())
-    assert set(identity_ids()) <= set(controller.actions)
+def test_the_theme_menu_lists_no_radio_for_the_identities(window):
+    """The appearance gallery replaces the radio list of identities."""
+    assert window.theme_controller.actions == {}
 
 
-def test_the_theme_menu_ticks_the_applied_theme(window):
+def test_choosing_a_theme_applies_it_and_ticks_nothing_else(window):
     target = next(i for i in identity_ids() if i != window._current_theme.id)
-    window._apply_theme(target, persist=False)
-    actions = window.theme_controller.actions
-    ticked = [i for i, a in actions.items() if a.isChecked()]
-    assert ticked == [target]
-
-
-def test_choosing_a_theme_in_the_menu_applies_it(window):
-    target = next(i for i in identity_ids() if i != window._current_theme.id)
-    window.theme_controller.actions[target].trigger()
+    window.theme_controller.apply(target)
     assert window._current_theme.id == target
+    assert window.theme_controller.current() == target
 
 
-def test_the_appearance_actions_live_in_the_view_menu(window):
-    actions = window.view_menu.actions()
-    assert window.act_identity_gallery in actions
-    assert window.act_format_gallery in actions
-    assert window.act_default_theme in actions
-    assert window.theme_menu.menuAction() in actions
+def test_the_appearance_actions_head_the_theme_menu(window):
+    actions = window.theme_menu.actions()
+    assert actions[:2] == [
+        window.act_identity_gallery, window.act_format_gallery
+    ]
+    window.theme_controller.populate()
+    assert window.theme_menu.actions()[:2] == actions[:2]
+    assert window.theme_menu.menuAction() in window.view_menu.actions()
 
 
 def test_a_new_theme_is_saved_by_the_shared_editor_and_selected(
@@ -3175,7 +3158,7 @@ def test_a_new_theme_is_saved_by_the_shared_editor_and_selected(
     assert "my-theme" in themes.THEMES
     assert window._current_theme.id == "my-theme"
     assert window._current_theme.display_name == "My Theme"
-    assert "my-theme" in window.theme_controller.actions
+    assert "my-theme" in window.theme_controller.store.ids()
 
 
 def test_a_cancelled_editor_saves_nothing(window, user_dir):
@@ -3253,11 +3236,14 @@ def test_a_custom_theme_is_deleted_only_when_confirmed(window, user_dir):
     assert not (user_dir / "gone.epyson").exists()
 
 
-def test_the_default_marker_follows_the_default_action(window):
-    window._set_default_theme()
+def test_the_one_default_entry_remembers_theme_and_page_format(window):
+    window.theme_controller.set_default()
     controller = window.theme_controller
     assert controller.default() == window._current_theme.id
     assert controller.default_action.isChecked()
+    assert _ScratchSettings._store["page_format_default"] == (
+        window._page_format
+    )
 
 
 def test_the_theme_menu_follows_the_language(window):

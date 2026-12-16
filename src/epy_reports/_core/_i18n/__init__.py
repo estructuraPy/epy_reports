@@ -139,10 +139,6 @@ _ES: dict[str, str] = {
     "(no document open)": "(no hay documento abierto)",
     "(no labels in this file)": "(no hay etiquetas en este archivo)",
     "Citations": "Citas",
-    "Figures": "Figuras",
-    "Tables": "Tablas",
-    "Equations": "Ecuaciones",
-    "Sections": "Secciones",
     "Citation": "Cita",
     "Figure": "Figura",
     "Section": "Sección",
@@ -400,9 +396,6 @@ _ES: dict[str, str] = {
     "Choose identity…": "Elegir identidad…",
     "Choose page format…": "Elegir formato de página…",
     "Theme: {name}": "Tema: {name}",
-
-    "Use current appearance as default":
-        "Usar la apariencia actual como predeterminada",
 
     "Assistant": "Asistente",
 }

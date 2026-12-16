@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from epy_export.epy_suite_connect import Label, kind_description
 from epy_export.epy_suite_connect import bibtex as bib
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -16,9 +17,23 @@ from PySide6.QtWidgets import (
 )
 
 from epy_reports._core import _i18n as i18n
-from epy_reports._core._export._snippets import KIND_DESCRIPTIONS, Label
 
 CITE_DESCRIPTION = "Citation"
+
+
+def kind_plural(kind: str, language: str) -> str:
+    """Return the plural name of a label ``kind`` in ``language``.
+
+    The door names a kind in the singular; Spanish forms the plural by
+    the ending (vowel: ``-s``; ``-ón``: ``-ones``; else ``-es``), English
+    takes ``-s``.
+    """
+    name = kind_description(kind, language)
+    if language == "en" or name[-1] in "aeiou":
+        return name + "s"
+    if name.endswith("ón"):
+        return name[:-2] + "ones"
+    return name + "es"
 
 
 class CrossRefDialog(QDialog):
@@ -88,9 +103,7 @@ class CrossRefDialog(QDialog):
                 entry = self._bib_lookup.get(label.name)
                 detail = entry.short_label() if entry else "@" + label.name
             else:
-                kind = i18n.tr(
-                    KIND_DESCRIPTIONS.get(label.kind, label.kind)
-                )
+                kind = kind_description(label.kind, i18n.current_language())
                 detail = "@" + label.name
             item = QListWidgetItem(
                 i18n.tr("[{kind}]  {detail}").format(

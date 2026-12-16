@@ -16,14 +16,19 @@ from epy_export import ORGANIZATION, apply_chrome
 from epy_export.epy_suite_connect import (
     DiagramError,
     FileAssociation,
+    Label,
     ThemeController,
     appearance_label,
     delete_template,
     file_association,
+    find_labels,
     identity_ids,
+    initial_theme,
     list_templates,
     load_template,
+    parse_front_matter,
     save_template,
+    set_metadata_field,
 )
 from epy_export.epy_suite_connect import (
     bibtex as bib,
@@ -51,7 +56,6 @@ from PySide6.QtWidgets import (
 )
 
 from epy_reports._core import _i18n as i18n
-from epy_reports._core._export import _snippets as snippets
 from epy_reports._core._export import _themes as themes
 from epy_reports._core._export._diagrams import (
     set_identity as set_diagram_identity,
@@ -61,6 +65,7 @@ from epy_reports._core._export._theme_store import ReportsThemeStore
 from epy_reports._core._utils._design import document_css
 from epy_reports._design._ui.about_dialog import _load_branding_pixmap
 from epy_reports._design._ui.tab import MarkdownTab
+from epy_reports._design._ui.xref_dialog import kind_plural
 from epy_reports.epy_suite_connect._adapters.docs_bridge import (
     STANDARD_FORMAT,
     applicable_page_formats,
@@ -247,6 +252,7 @@ class MarkdownWindow(QMainWindow):
         self.setStatusBar(QStatusBar(self))
 
         self._settings = QSettings(ORGANIZATION, "epy_reports")
+        self._theme_store = ReportsThemeStore(lambda: self._page_format)
         self._build_actions()
         self._build_format_actions()
         self._build_insert_actions()
@@ -263,9 +269,7 @@ class MarkdownWindow(QMainWindow):
 
         # Load persisted theme (defaults to EPY when nothing is saved).
         self._current_theme: themes.Theme = themes.get(
-            _startup_choice(
-                self._settings, "theme", themes.THEMES, themes.first_id()
-            )
+            initial_theme(self._settings, "theme", store=self._theme_store)
         )
         # The page format is stored the same way; the plain page is what
         # a first launch starts on.
@@ -408,11 +412,12 @@ class MarkdownWindow(QMainWindow):
             language=i18n.current_language(),
             on_apply=lambda theme_id: self._apply_theme(theme_id),
             parent=self,
-            store=ReportsThemeStore(),
+            store=self._theme_store,
+            theme_radios=False,
         )
         self.theme_menu = QMenu("Themes", self)
 
-        # The appearance galleries and the startup default.
+        # The appearance galleries, kept at the top of the theme menu.
         self.act_identity_gallery = QAction("Choose identity…", self)
         self.act_identity_gallery.triggered.connect(
             lambda: self._open_appearance_gallery("identity")
@@ -421,10 +426,6 @@ class MarkdownWindow(QMainWindow):
         self.act_format_gallery.triggered.connect(
             lambda: self._open_appearance_gallery("format")
         )
-        self.act_default_theme = QAction(
-            "Use current appearance as default", self
-        )
-        self.act_default_theme.triggered.connect(self._set_default_theme)
 
         # Page-size actions (Letter default, exclusive group). The key
         # is stored as action data and written into the document's
@@ -789,11 +790,13 @@ class MarkdownWindow(QMainWindow):
         self.guide_action = self.guide_dock.toggleViewAction()
         self.guide_action.setText(i18n.tr("Step by step"))
         self.view_menu.addAction(self.guide_action)
-        self.view_menu.addAction(self.act_identity_gallery)
-        self.view_menu.addAction(self.act_format_gallery)
         self.view_menu.addMenu(self.theme_menu)
-        self.theme_controller.attach(self.theme_menu)
-        self.view_menu.addAction(self.act_default_theme)
+        self.theme_menu.addAction(self.act_identity_gallery)
+        self.theme_menu.addAction(self.act_format_gallery)
+        self.theme_controller.attach(
+            self.theme_menu,
+            keep=(self.act_identity_gallery, self.act_format_gallery),
+        )
         self.view_menu.addSeparator()
         self.view_menu.addAction(self.act_page_view)
         self.view_menu.addAction(self.act_autosave)
@@ -950,14 +953,14 @@ class MarkdownWindow(QMainWindow):
             return
 
         text = tab.text()
-        labels = snippets.find_labels(text)
+        labels = find_labels(text)
         bib_entries = tab.bib_entries()
 
         if not labels:
             placeholder = menu.addAction(i18n.tr("(no labels in this file)"))
             placeholder.setEnabled(False)
         else:
-            groups: defaultdict[str, list[snippets.Label]] = (
+            groups: defaultdict[str, list[Label]] = (
                 defaultdict(list)
             )
             for label in labels:
@@ -965,9 +968,7 @@ class MarkdownWindow(QMainWindow):
             for kind in ("fig", "tbl", "eq", "sec"):
                 if kind not in groups:
                     continue
-                title = i18n.tr(
-                    snippets.KIND_DESCRIPTIONS.get(kind, kind) + "s"
-                )
+                title = kind_plural(kind, i18n.current_language())
                 sub = menu.addMenu(title)
                 for label in groups[kind]:
                     act = sub.addAction(f"@{label.name}")
@@ -1035,9 +1036,6 @@ class MarkdownWindow(QMainWindow):
 
         self._refresh_document_theme()
 
-        for theme_id, action in self.theme_controller.actions.items():
-            action.setChecked(theme_id == theme.id)
-
         if persist:
             self._settings.setValue("theme", theme.id)
             self.statusBar().showMessage(
@@ -1090,12 +1088,6 @@ class MarkdownWindow(QMainWindow):
             widget = self.tabs.widget(i)
             if isinstance(widget, MarkdownTab):
                 widget.set_theme_css(css, page_bg)
-
-    def _set_default_theme(self) -> None:
-        """Remember the active identity and page format as the defaults."""
-        self._settings.setValue("theme_default", self._current_theme.id)
-        self._settings.setValue("page_format_default", self._page_format)
-        self.theme_controller.sync()
 
     def _open_appearance_gallery(self, axis: str) -> None:
         """Choose an identity or a page format from its thumbnails.
@@ -1203,7 +1195,7 @@ class MarkdownWindow(QMainWindow):
         tab = self._current_tab()
         if tab is None:
             return DEFAULT_PAGE_SIZE
-        meta = snippets.parse_front_matter(tab.editor.toPlainText())
+        meta = parse_front_matter(tab.editor.toPlainText())
         return normalize_page_size(meta.get("page-size"))
 
     def _sync_page_size_menu(self) -> None:
@@ -1218,7 +1210,7 @@ class MarkdownWindow(QMainWindow):
         if tab is None:
             return
         text = tab.editor.toPlainText()
-        updated = snippets.set_metadata_field(text, "page-size", key)
+        updated = set_metadata_field(text, "page-size", key)
         if updated == text:
             self.statusBar().showMessage(
                 i18n.tr("Page size: {name} (no change)").format(
@@ -1320,7 +1312,7 @@ class MarkdownWindow(QMainWindow):
             return
         tab = self._current_tab()
         meta = (
-            snippets.parse_front_matter(tab.editor.toPlainText())
+            parse_front_matter(tab.editor.toPlainText())
             if tab is not None
             else {}
         )
@@ -1393,14 +1385,14 @@ class MarkdownWindow(QMainWindow):
             value = tpl.get(key)
             if value in (None, ""):
                 continue
-            updated = snippets.set_metadata_field(
+            updated = set_metadata_field(
                 updated, field, str(value)
             )
         # The running header is a YAML flow sequence (e.g. ["A", "B"]);
         # write it raw so the list literal is not quoted as a scalar.
         header = tpl.get("header")
         if header:
-            updated = snippets.set_metadata_field(
+            updated = set_metadata_field(
                 updated, "header", str(header), raw=True
             )
         if updated != text:
@@ -1459,7 +1451,7 @@ class MarkdownWindow(QMainWindow):
         if tab is None:
             return
         text = tab.editor.toPlainText()
-        meta = snippets.parse_front_matter(text)
+        meta = parse_front_matter(text)
         dialog = DocumentPropertiesDialog(self, meta)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -1469,7 +1461,7 @@ class MarkdownWindow(QMainWindow):
             # with the document and resolves in the preview and exports.
             if field in ("logo", "watermark") and value:
                 value = self._localize_asset(tab, value)
-            updated = snippets.set_metadata_field(
+            updated = set_metadata_field(
                 updated, field, value, raw=raw
             )
         if updated != text:
@@ -1533,7 +1525,7 @@ class MarkdownWindow(QMainWindow):
 
         if tab is None:
             return DEFAULT_CSL_STYLE
-        meta = snippets.parse_front_matter(tab.editor.toPlainText())
+        meta = parse_front_matter(tab.editor.toPlainText())
         value = (meta.get("csl") or "").strip().lower()
         return value if value in CSL_STYLES else DEFAULT_CSL_STYLE
 
@@ -1543,7 +1535,7 @@ class MarkdownWindow(QMainWindow):
         if tab is None:
             return
         text = tab.editor.toPlainText()
-        updated = snippets.set_metadata_field(text, "csl", key)
+        updated = set_metadata_field(text, "csl", key)
         if updated == text:
             self.statusBar().showMessage(
                 i18n.tr("Citation style: {style} (no change)").format(

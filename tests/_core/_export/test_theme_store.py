@@ -22,7 +22,7 @@ def store(tmp_path, monkeypatch):
     """A store over an empty custom-theme folder; the catalogue is restored."""
     monkeypatch.setattr(epyson, "user_themes_dir", lambda: tmp_path / "t")
     themes.reload()
-    yield ReportsThemeStore()
+    yield ReportsThemeStore(lambda: "letter")
     monkeypatch.undo()
     themes.reload()
 
@@ -107,3 +107,11 @@ def test_a_deleted_theme_leaves_the_catalogue(store):
     store.delete("mine")
     assert store.custom_ids() == []
     assert "mine" not in store.ids()
+
+
+def test_the_store_owns_the_default_page_format(store):
+    """The one default entry also remembers the page format in force."""
+    from epy_export.epy_suite_connect import DefaultsOwner
+
+    assert isinstance(store, DefaultsOwner)
+    assert store.extra_defaults() == {"page_format_default": "letter"}

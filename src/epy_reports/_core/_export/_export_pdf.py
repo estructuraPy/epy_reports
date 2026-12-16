@@ -16,6 +16,12 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+from epy_export.epy_suite_connect import (
+    is_truthy,
+    parse_front_matter,
+    parse_header_cells,
+)
+
 _PAGE_SIZES = {"letter": "Letter", "a4": "A4", "legal": "Legal"}
 
 def render_report_pdf(
@@ -70,18 +76,15 @@ def render_report_pdf(
     from PySide6.QtGui import QPageLayout, QPageSize  # noqa: PLC0415
     from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: PLC0415
 
+    from epy_reports._core._export._attachments import (  # noqa: PLC0415
+        resolve_pdf_attachments,
+    )
     from epy_reports._core._export._renderer import (  # noqa: PLC0415, E501
         append_annex_section,
         inject_page_numbers,
         normalize_page_size,
         render_markdown,
     )
-    from epy_reports._core._export._snippets import (  # noqa: PLC0415
-        parse_front_matter,
-        parse_header_cells,
-        resolve_pdf_attachments,
-    )
-    from epy_reports._core._export._template import is_truthy  # noqa: PLC0415
 
     meta = parse_front_matter(source)
     page_size = normalize_page_size(meta.get("page-size"))

@@ -9,7 +9,6 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 
 from epy_reports._design._ui.document_properties_dialog import (
     DocumentPropertiesDialog,
-    _is_truthy,
 )
 
 _app: QApplication | None = None
@@ -27,23 +26,6 @@ def qapp():
             else QApplication([])
         )
     return _app
-
-
-# ---------------------------------------------------------------------------
-# _is_truthy
-# ---------------------------------------------------------------------------
-
-
-def test_is_truthy_accepts_yaml_truthy():
-    """The known truthy spellings all return True."""
-    for value in ("true", "Yes", "1", "ON"):
-        assert _is_truthy(value)
-
-
-def test_is_truthy_rejects_other_values():
-    """Everything else is falsey."""
-    for value in ("false", "no", "", "0", "maybe"):
-        assert not _is_truthy(value)
 
 
 # ---------------------------------------------------------------------------

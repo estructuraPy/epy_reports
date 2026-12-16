@@ -49,21 +49,15 @@ def stub_bridge():
 # ---------------------------------------------------------------------------
 
 
-def test_dialog_populates_combos(qapp, stub_bridge):
-    """Both combos list the vocabulary the family publishes."""
-    from epy_export import DOCUMENT_TYPES, appearances
+def test_dialog_populates_galleries(qapp, stub_bridge):
+    """Both galleries list the vocabulary the family publishes."""
+    from epy_export import appearances
+    from epy_export.epy_suite_connect import format_ids
 
     dlg = DocsExportDialog(Path("doc.md"))
-    layouts = [
-        dlg._combo_layout.itemText(i)
-        for i in range(dlg._combo_layout.count())
-    ]
-    kinds = [
-        dlg._combo_doctype.itemText(i)
-        for i in range(dlg._combo_doctype.count())
-    ]
-    assert layouts == list(appearances())
-    assert kinds == list(DOCUMENT_TYPES)
+    assert dlg._gallery is not None and dlg._doc_gallery is not None
+    assert dlg._gallery.ids() == tuple(appearances())
+    assert dlg._doc_gallery.ids() == tuple(format_ids())
 
 
 def test_default_output_dir_is_source_results(qapp, stub_bridge, tmp_path):
@@ -85,8 +79,9 @@ def test_format_checkbox_defaults(qapp, stub_bridge):
 def test_properties_reflect_widget_state(qapp, stub_bridge):
     """The public properties echo the widget values."""
     dlg = DocsExportDialog(Path("doc.md"))
-    dlg._combo_layout.setCurrentText("academic")
-    dlg._combo_doctype.setCurrentText("paper")
+    assert dlg._gallery is not None and dlg._doc_gallery is not None
+    dlg._gallery.set_current_id("academic")
+    dlg._doc_gallery.set_current_id("paper")
     dlg._edit_outdir.setText(str(Path("out").resolve()))
     assert dlg.layout_name == "academic"
     assert dlg.document_type == "paper"
@@ -188,23 +183,22 @@ def test_the_dialog_is_built_with_no_engine_on_the_machine(
     assert dialog.windowTitle()
 
 
-def test_the_dialog_offers_the_family_vocabulary(
+def test_without_the_engine_the_dialog_says_so_and_cannot_export(
     qapp, tmp_path, engine_hidden, monkeypatch
 ):
-    """Both combos are filled from the shared vocabulary."""
-    from epy_export import DOCUMENT_TYPES, appearances
-    from PySide6.QtWidgets import QComboBox
+    """No engine, no galleries: the reason is shown and Export is off."""
+    from PySide6.QtWidgets import QDialogButtonBox
 
     monkeypatch.delenv("EPY_DOCS_PYTHON", raising=False)
     source = tmp_path / "informe.md"
     source.write_text("# T\n", encoding="utf-8")
     dialog = DocsExportDialog(source)
-    offered = {
-        tuple(box.itemText(index) for index in range(box.count()))
-        for box in dialog.findChildren(QComboBox)
-    }
-    assert tuple(appearances()) in offered
-    assert tuple(DOCUMENT_TYPES) in offered
+    assert dialog._gallery is None and dialog._doc_gallery is None
+    assert dialog._lbl_status.text()
+    assert not dialog._lbl_status.isHidden()
+    buttons = dialog.findChild(QDialogButtonBox)
+    ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert not ok.isEnabled()
 
 
 def test_the_organisation_is_not_spelt_inline():

@@ -11,8 +11,30 @@ from collections.abc import Callable
 from pathlib import Path
 
 import epy_export
-from epy_export.epy_suite_connect import DiagramInsertDialog, diagram_owner
-from PySide6.QtCore import QMarginsF, Qt, QTimer, QUrl, Signal
+from epy_export.epy_suite_connect import (
+    DiagramInsertDialog,
+    Label,
+    callout_template,
+    diagram_owner,
+    find_labels,
+    image_markdown,
+    is_truthy,
+    parse_front_matter,
+    parse_header_cells,
+    primary_placeholder,
+    set_metadata_field,
+    snippet_template,
+)
+from PySide6.QtCore import (
+    QCoreApplication,
+    QElapsedTimer,
+    QEventLoop,
+    QMarginsF,
+    Qt,
+    QTimer,
+    QUrl,
+    Signal,
+)
 from PySide6.QtGui import (
     QDesktopServices,
     QFont,
@@ -37,7 +59,7 @@ from PySide6.QtWidgets import (
 )
 
 from epy_reports._core import _i18n as i18n
-from epy_reports._core._export import _snippets as snippets
+from epy_reports._core._export._attachments import resolve_pdf_attachments
 from epy_reports._core._export._diagrams import diagram_identity
 from epy_reports._core._export._renderer import (
     append_annex_section,
@@ -45,7 +67,6 @@ from epy_reports._core._export._renderer import (
     normalize_page_size,
     render_markdown,
 )
-from epy_reports._core._export._template import is_truthy
 from epy_reports._design._ui.checklist_dialog import ChecklistDialog
 from epy_reports._design._ui.columns_dialog import (
     ThreeColumnDialog,
@@ -82,6 +103,8 @@ _FOOTNOTE_RE = re.compile(r"\[\^fn-(\d+)\]")
 # to wait before giving up and printing anyway.
 _PAGED_TIMEOUT_MS = 60_000
 _MATHJAX_POLL_MS = 100
+_RELEASE_TIMEOUT_MS = 1_000
+"""Longest wait for the preview view to let go of its page file."""
 
 
 def next_label_suffix(text: str, kind: str) -> str:
@@ -100,7 +123,7 @@ def next_label_suffix(text: str, kind: str) -> str:
         Short sequential string, e.g. ``"3"`` when ``{#fig-1}`` and
         ``{#fig-2}`` are already present.
     """
-    labels = snippets.find_labels(text)
+    labels = find_labels(text)
     ints: list[int] = []
     prefix = f"{kind}-"
     for label in labels:
@@ -414,12 +437,12 @@ class MarkdownTab(QWidget):
         # is printing from (which would make printToPdf fail and the file
         # never be written). It re-arms on the next edit (single-shot).
         self._render_timer.stop()
-        meta = snippets.parse_front_matter(text)
+        meta = parse_front_matter(text)
         footer_text = meta.get("footer", "")
         page_numbers = is_truthy(meta.get("page-numbers"))
         lang = meta.get("lang", "en")
         page_size = normalize_page_size(meta.get("page-size"))
-        header_cells = snippets.parse_header_cells(meta.get("header"))
+        header_cells = parse_header_cells(meta.get("header"))
         has_cover = is_truthy(meta.get("cover"))
 
         # PDF document metadata (embedded into the exported file). A
@@ -453,7 +476,7 @@ class MarkdownTab(QWidget):
         # document and annexes that close it. Read before rendering, so
         # a mistyped path is reported instead of costing two Paged.js
         # passes and then failing at the joining step.
-        cover_pdf, annex_pdfs = snippets.resolve_pdf_attachments(
+        cover_pdf, annex_pdfs = resolve_pdf_attachments(
             meta, base_dir
         )
         if annex_pdfs:
@@ -777,7 +800,9 @@ class MarkdownTab(QWidget):
             )
             self.editor.setTextCursor(cursor)
         else:
-            self._insert_template(snippets.LINK_TEMPLATE, "TEXT")
+            self._insert_template(
+                snippet_template("link"), primary_placeholder("link")
+            )
         self.editor.setFocus()
 
     def _next_label_suffix(self, kind: str) -> str:
@@ -871,9 +896,7 @@ class MarkdownTab(QWidget):
         if not ok or not width.strip():
             width = "80%"
 
-        md = snippets.IMAGE_MARKDOWN.format(
-            caption=caption, path=md_path, label=label, width=width
-        )
+        md = image_markdown(caption, md_path, label, width)
 
         cursor = self.editor.textCursor()
         if cursor.positionInBlock() != 0:
@@ -990,7 +1013,9 @@ class MarkdownTab(QWidget):
 
     def insert_code_block(self) -> None:
         """Insert a fenced Python code block skeleton."""
-        self._insert_template(snippets.CODE_BLOCK_TEMPLATE, "CODE")
+        self._insert_template(
+            snippet_template("code"), primary_placeholder("code")
+        )
 
     def insert_diagram(self) -> None:
         """Insert a diagram fence drawn by the one owner of the vocabulary.
@@ -1027,9 +1052,7 @@ class MarkdownTab(QWidget):
 
     def insert_callout(self, kind: str = "note") -> None:
         """Insert a Quarto fenced callout, with title prompt if needed."""
-        template = snippets.CALLOUT_TEMPLATES.get(
-            kind, snippets.CALLOUT_TEMPLATES["note"]
-        )
+        template = callout_template(kind)
         if "TITLE" in template:
             title, ok = QInputDialog.getText(
                 self, "Callout title", "Title:", text=kind.title(),
@@ -1048,10 +1071,10 @@ class MarkdownTab(QWidget):
         anything.
         """
         text = self.editor.toPlainText()
-        labels = snippets.find_labels(text)
+        labels = find_labels(text)
         bib_entries = self._bib_entries_for_buffer(text)
         cite_labels = [
-            snippets.Label(kind="cite", name=entry.key)
+            Label(kind="cite", name=entry.key)
             for entry in bib_entries
         ]
         combined = labels + cite_labels
@@ -1092,7 +1115,7 @@ class MarkdownTab(QWidget):
         """
         text = self.editor.toPlainText()
         value = self._relative_to_doc(bib_path)
-        updated = snippets.set_metadata_field(text, "bibliography", value)
+        updated = set_metadata_field(text, "bibliography", value)
         if updated == text:
             return
         self._apply_buffer_replacement(updated)
@@ -1110,7 +1133,7 @@ class MarkdownTab(QWidget):
         not enforced; the caller can use the result as the *target*
         of a write operation even when the file does not exist yet.
         """
-        meta = snippets.parse_front_matter(self.editor.toPlainText())
+        meta = parse_front_matter(self.editor.toPlainText())
         value = meta.get("bibliography")
         if not value:
             return None
@@ -1125,7 +1148,7 @@ class MarkdownTab(QWidget):
         """Resolve the ``bibliography:`` field and parse the .bib."""
         from epy_export.epy_suite_connect import bibtex as bib
 
-        meta = snippets.parse_front_matter(text)
+        meta = parse_front_matter(text)
         value = meta.get("bibliography")
         if not value:
             return []
@@ -1270,7 +1293,7 @@ class MarkdownTab(QWidget):
         """
         text = self.editor.toPlainText()
         if page_size is None:
-            meta = snippets.parse_front_matter(text)
+            meta = parse_front_matter(text)
             page_size = normalize_page_size(meta.get("page-size"))
         base_dir = self._path.parent if self._path is not None else None
         title = (
@@ -1343,8 +1366,38 @@ class MarkdownTab(QWidget):
         if isinstance(pos, str) and pos:
             self._last_pos = pos
 
+    def _remove_preview_dir(self, folder: Path) -> None:
+        """Remove ``folder``, waiting for the web view to let go of its file.
+
+        A loaded page keeps ``preview.html`` open, and on Windows that file
+        cannot be deleted while it does. The view is sent to a blank page,
+        its history (which keeps the old document alive) is cleared, and
+        the removal is retried between event-loop turns until it succeeds
+        or ``_RELEASE_TIMEOUT_MS`` has passed. A file the engine still
+        holds after that is removed by the finalizer once the engine is
+        gone, at the latest when the interpreter exits.
+        """
+        self.view.setUrl(QUrl("about:blank"))
+        self.view.history().clear()
+        clock = QElapsedTimer()
+        clock.start()
+        while True:
+            try:
+                shutil.rmtree(folder)
+            except FileNotFoundError:
+                return
+            except OSError:
+                if clock.elapsed() >= _RELEASE_TIMEOUT_MS:
+                    return
+                QCoreApplication.processEvents(
+                    QEventLoop.ProcessEventsFlag.AllEvents, 20
+                )
+            else:
+                return
+
     def cleanup_preview_tmp(self) -> None:
         """Delete the temp dir backing the live preview (call on close)."""
         if self._preview_tmp_dir is not None:
+            self._remove_preview_dir(self._preview_tmp_dir)
             self._preview_finalizer()
             self._preview_tmp_dir = None

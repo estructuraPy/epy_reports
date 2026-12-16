@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import pytest
+from epy_export.epy_suite_connect import Label
 from epy_export.epy_suite_connect import bibtex as bib
 from PySide6.QtWidgets import QApplication
 
-from epy_reports._core._export._snippets import Label
-from epy_reports._design._ui.xref_dialog import CrossRefDialog
+from epy_reports._design._ui.xref_dialog import CrossRefDialog, kind_plural
 
 _app: QApplication | None = None
 
@@ -96,3 +96,25 @@ def test_selected_label_none_when_empty(qapp):
     dlg = CrossRefDialog(_LABELS)
     dlg._refilter("nonexistent-substring-xyz")
     assert dlg.selected_label() is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "language", "plural"),
+    [
+        ("fig", "en", "Figures"), ("tbl", "en", "Tables"),
+        ("eq", "en", "Equations"), ("sec", "en", "Sections"),
+        ("fig", "es", "Figuras"), ("tbl", "es", "Tablas"),
+        ("eq", "es", "Ecuaciones"), ("sec", "es", "Secciones"),
+    ],
+)
+def test_the_plural_of_a_kind_follows_the_language(kind, language, plural):
+    assert kind_plural(kind, language) == plural
+
+
+def test_a_noun_ending_in_a_consonant_takes_es(monkeypatch):
+    from epy_reports._design._ui import xref_dialog
+
+    monkeypatch.setattr(
+        xref_dialog, "kind_description", lambda kind, language: "Cartel"
+    )
+    assert kind_plural("fig", "es") == "Carteles"
