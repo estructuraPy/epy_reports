@@ -19,7 +19,9 @@ class AssistantUnavailableError(RuntimeError):
 def available() -> bool:
     """Return whether the shared assistant panel can be imported."""
     try:
-        from epy_agent import panel_available  # noqa: PLC0415
+        from epy_agent.epy_suite_connect import (
+            panel_available,  # noqa: PLC0415
+        )
 
         return panel_available()
     except (ImportError, ValueError):
@@ -33,6 +35,6 @@ def create_panel(**kwargs: Any) -> Any:
             "epy_agent is not installed: the assistant needs its panel and "
             "provider layer."
         )
-    from epy_agent import AssistantPanel  # noqa: PLC0415
+    from epy_agent.epy_suite_connect import AssistantPanel  # noqa: PLC0415
 
     return AssistantPanel(**kwargs)

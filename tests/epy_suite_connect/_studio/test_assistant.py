@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.machinery
 import importlib.util
+import sys
+import types
 
 import pytest
 
@@ -24,3 +27,37 @@ def test_create_panel_refuses_when_unavailable(monkeypatch):
     monkeypatch.setattr(assistant, "available", lambda: False)
     with pytest.raises(assistant.AssistantUnavailableError, match="epy_agent"):
         assistant.create_panel()
+
+
+def _install_door(monkeypatch, panel_ok: bool) -> list[dict[str, object]]:
+    """Install a fake ``epy_agent`` publishing its entry points on the door."""
+    built: list[dict[str, object]] = []
+    module = types.ModuleType("epy_agent")
+    module.__spec__ = importlib.machinery.ModuleSpec("epy_agent", None)
+    door = types.ModuleType("epy_agent.epy_suite_connect")
+    monkeypatch.setattr(
+        door, "panel_available", lambda: panel_ok, raising=False
+    )
+
+    def panel(**arguments):
+        built.append(arguments)
+        return "panel"
+
+    monkeypatch.setattr(door, "AssistantPanel", panel, raising=False)
+    monkeypatch.setattr(module, "epy_suite_connect", door, raising=False)
+    monkeypatch.setitem(sys.modules, "epy_agent", module)
+    monkeypatch.setitem(sys.modules, "epy_agent.epy_suite_connect", door)
+    return built
+
+
+@pytest.mark.parametrize("panel_ok", [True, False])
+def test_available_follows_the_door_probe(monkeypatch, panel_ok):
+    """The probe is read from the epy_agent door, not from its package root."""
+    _install_door(monkeypatch, panel_ok)
+    assert assistant.available() is panel_ok
+
+
+def test_create_panel_builds_through_the_door(monkeypatch):
+    built = _install_door(monkeypatch, True)
+    assert assistant.create_panel(app_id="epy_reports") == "panel"
+    assert built == [{"app_id": "epy_reports"}]
