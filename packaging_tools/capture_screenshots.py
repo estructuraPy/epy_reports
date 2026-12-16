@@ -1,7 +1,7 @@
-"""Refresh the epy_reports editor screenshots (editor.png / editor_es.png).
+"""Refresh the epy_reports screenshots (editor and theme editor, en and es).
 
 Renders the real Fluent-styled main window with a representative document
-so the bundled manual shows the current UI. Run it on the native platform
+and the shared theme editor, so the bundled manual shows the current UI. Run it on the native platform
 (the offscreen Qt plugin renders empty-font tofu on Windows)::
 
     python packaging_tools/capture_screenshots.py
@@ -28,6 +28,7 @@ from epy_export._core._runtime import pin_system_icu  # noqa: E402
 
 pin_system_icu()
 
+from epy_export.epy_suite_connect import ThemeEditorDialog  # noqa: E402
 from PySide6.QtCore import (  # noqa: E402
     QElapsedTimer,
     QEventLoop,
@@ -38,6 +39,9 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from epy_reports._core import _i18n as i18n  # noqa: E402
 from epy_reports._core._export import _themes as themes  # noqa: E402
+from epy_reports._core._export._theme_store import (  # noqa: E402
+    ReportsThemeStore,
+)
 from epy_reports._core._utils._design import document_css  # noqa: E402
 from epy_reports._design._ui.app import MarkdownWindow  # noqa: E402
 
@@ -95,6 +99,30 @@ def grab(app: QApplication, win: MarkdownWindow, name: str) -> None:
           f"{path.stat().st_size:,} B")
 
 
+def grab_theme_editor(
+    app: QApplication, win: MarkdownWindow, name: str, language: str
+) -> None:
+    """Save a grab of the shared theme editor over this app's own store."""
+    dialog = ThemeEditorDialog(
+        win,
+        base_theme_id=themes.first_id(),
+        language=language,
+        store=ReportsThemeStore(lambda: win._page_format),
+    )
+    dialog.setModal(False)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    dialog.show()
+    pump(app, 400)
+    pix = dialog.grab()
+    path = OUT / name
+    pix.save(str(path))
+    print(f"  {name:16s} {pix.width()}x{pix.height()}  "
+          f"{path.stat().st_size:,} B")
+    dialog.close()
+    dialog.deleteLater()
+    pump(app, 50)
+
+
 def main(identity_id: str | None = None) -> int:
     """Boot the window off-screen and refresh the editor screenshots.
 
@@ -126,10 +154,12 @@ def main(identity_id: str | None = None) -> int:
 
     print("English:")
     grab(app, win, "editor.png")
+    grab_theme_editor(app, win, "dlg_theme.png", "en")
     print("Spanish:")
     i18n.set_language("es")
     pump(app, 400)
     grab(app, win, "editor_es.png")
+    grab_theme_editor(app, win, "dlg_theme_es.png", "es")
 
     QTimer.singleShot(0, app.quit)
     return 0
