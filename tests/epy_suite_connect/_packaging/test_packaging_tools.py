@@ -365,6 +365,19 @@ class _ScratchSettings:
         return True
 
 
+def _release_previews(win) -> None:
+    """Remove every tab's preview directory while the web engine is alive.
+
+    A window deleted with its tabs open leaves the directory to a finalizer
+    that may run while the engine still holds ``preview.html``; releasing
+    it here, through the tab's own cleanup, leaves nothing behind.
+    """
+    for index in range(win.tabs.count()):
+        tab = win.tabs.widget(index)
+        if hasattr(tab, "cleanup_preview_tmp"):
+            tab.cleanup_preview_tmp()
+
+
 @pytest.fixture
 def window(qapp, monkeypatch):
     """Build a fresh, scratch-settings MarkdownWindow and tear it down."""
@@ -374,6 +387,7 @@ def window(qapp, monkeypatch):
         yield win
     finally:
         i18n.set_language("en")
+        _release_previews(win)
         win.deleteLater()
         qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         qapp.processEvents()
@@ -465,6 +479,7 @@ def test_main_renders_english_and_spanish_screenshots(
         i18n.set_language("en")
         qapp.processEvents()  # let the scheduled app.quit() singleShot fire
         for win in created:
+            _release_previews(win)
             win.deleteLater()
         qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         qapp.processEvents()

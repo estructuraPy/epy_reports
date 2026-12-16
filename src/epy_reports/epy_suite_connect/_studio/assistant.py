@@ -7,7 +7,11 @@ builds the shared panel. This is the only door the interface uses.
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from PySide6.QtWidgets import QWidget
 
 __all__ = ["AssistantUnavailableError", "available", "create_panel"]
 
@@ -28,7 +32,15 @@ def available() -> bool:
         return False
 
 
-def create_panel(**kwargs: Any) -> Any:
+def create_panel(
+    *,
+    app_id: str,
+    profile: str,
+    context_provider: Callable[[], Mapping[str, Any]],
+    apply_callback: Callable[[str], bool] | None = None,
+    language: str = "es",
+    parent: QWidget | None = None,
+) -> QWidget:
     """Build the shared assistant panel, or name what is missing."""
     if not available():
         raise AssistantUnavailableError(
@@ -37,4 +49,14 @@ def create_panel(**kwargs: Any) -> Any:
         )
     from epy_agent.epy_suite_connect import AssistantPanel  # noqa: PLC0415
 
-    return AssistantPanel(**kwargs)
+    return cast(
+        "QWidget",
+        AssistantPanel(
+            app_id=app_id,
+            profile=profile,
+            context_provider=context_provider,
+            apply_callback=apply_callback,
+            language=language,
+            parent=parent,
+        ),
+    )

@@ -26,7 +26,9 @@ def test_create_panel_refuses_when_unavailable(monkeypatch):
     """Asking for the panel without epy_agent names what is missing."""
     monkeypatch.setattr(assistant, "available", lambda: False)
     with pytest.raises(assistant.AssistantUnavailableError, match="epy_agent"):
-        assistant.create_panel()
+        assistant.create_panel(
+            app_id="x", profile="p", context_provider=dict
+        )
 
 
 def _install_door(monkeypatch, panel_ok: bool) -> list[dict[str, object]]:
@@ -59,5 +61,17 @@ def test_available_follows_the_door_probe(monkeypatch, panel_ok):
 
 def test_create_panel_builds_through_the_door(monkeypatch):
     built = _install_door(monkeypatch, True)
-    assert assistant.create_panel(app_id="epy_reports") == "panel"
-    assert built == [{"app_id": "epy_reports"}]
+    panel = assistant.create_panel(
+        app_id="epy_reports", profile="p", context_provider=dict, language="en"
+    )
+    assert panel == "panel"
+    assert built == [
+        {
+            "app_id": "epy_reports",
+            "profile": "p",
+            "context_provider": dict,
+            "apply_callback": None,
+            "language": "en",
+            "parent": None,
+        }
+    ]
