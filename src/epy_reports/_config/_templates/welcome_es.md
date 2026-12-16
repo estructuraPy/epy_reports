@@ -442,16 +442,16 @@ Encierre la fuente con el nombre del tipo:
 ````markdown
 ```flowchart
 flowchart LR
-    A[Cargas] --> B[Analisis]
-    B --> C[Diseno]
+    A[Cargas] --> B[Análisis]
+    B --> C[Diseño]
     C --> D[Reporte]
 ```
 ````
 
 ```flowchart
 flowchart LR
-    A[Cargas] --> B[Analisis]
-    B --> C[Diseno]
+    A[Cargas] --> B[Análisis]
+    B --> C[Diseño]
     C --> D[Reporte]
 ```
 

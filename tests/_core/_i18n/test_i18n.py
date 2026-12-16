@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from importlib.resources import files
+
 import pytest
 from PySide6.QtWidgets import (
     QApplication,
@@ -254,3 +257,62 @@ def test_new_spanish_ui_keys_are_present_and_translated():
     for key in keys:
         assert key in i18n._ES
         assert i18n._ES[key] != key
+
+
+# Owner rule: no spelling mistakes in any UI string, accents included.
+# These are unaccented spellings of Spanish words that need an accent.
+_UNACCENTED_FORMS = frozenset(
+    {
+        "ademas", "analisis", "analitico", "angulo", "ano", "anos",
+        "aplicacion", "aqui", "articulo", "atras", "basico",
+        "calculo", "capitulo", "capitulos", "codigo", "composicion",
+        "configuracion", "contrasena", "creacion", "decision",
+        "declaracion", "descripcion", "dialogo", "dialogos", "dias",
+        "disenar", "diseno", "disenos", "ecuacion", "edicion",
+        "ejecucion", "espanol", "exportacion", "facil", "formula",
+        "funcion", "grafico", "graficos", "guia", "indice",
+        "informacion", "ingenieria", "margenes", "maximo", "metodo",
+        "metrica", "metricas", "minimo", "numero", "opcion",
+        "operacion", "paginas", "practico", "presentacion",
+        "produccion", "publicacion", "raiz", "rapido", "relacion",
+        "revision", "seccion", "seleccion", "simbolo", "solucion",
+        "tamano", "tambien", "tecnica", "tecnico", "titulo",
+        "titulos", "ultima", "ultimo", "util", "vacio", "validacion",
+        "version",
+    }
+)  # fmt: skip
+_PLACEHOLDER = re.compile(r"\{[^}]*\}")
+_WORD = re.compile(r"[^\W\d_]+")
+_LOST_ACCENT = re.compile(r"[A-Za-z]\?[A-Za-z]|\ufffd")
+
+
+def _orthography_offenders(text: str) -> list[str]:
+    """Return the unaccented forms (or lost-accent marks) found in ``text``."""
+    found = sorted(
+        {w.lower() for w in _WORD.findall(_PLACEHOLDER.sub(" ", text))}
+        & _UNACCENTED_FORMS
+    )
+    if _LOST_ACCENT.search(text):
+        found.append("?")
+    return found
+
+
+def test_spanish_catalogue_has_no_unaccented_forms() -> None:
+    offenders = {
+        key: bad
+        for key, value in i18n._ES.items()
+        if isinstance(value, str) and (bad := _orthography_offenders(value))
+    }
+    assert offenders == {}
+
+
+def test_spanish_templates_have_no_unaccented_forms() -> None:
+    folder = files("epy_reports") / "_config" / "_templates"
+    offenders = {
+        entry.name: bad
+        for entry in folder.iterdir()
+        if "_es" in entry.name and entry.name.endswith((".md", ".json"))
+        if (bad := _orthography_offenders(entry.read_text(encoding="utf-8")))
+    }
+    assert offenders == {}
+
