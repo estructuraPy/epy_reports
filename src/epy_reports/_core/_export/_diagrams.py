@@ -4,11 +4,27 @@ Converts ```mermaid and ```nomnoml fenced code blocks into raw-HTML
 ``<pre>`` placeholders that the bundled browser engines render at load
 time, and reports which engines a document uses so only the needed
 bundles are injected.
+
+The diagram vocabulary has one owner, ePy Docs (flowchart, gantt, mindmap,
+sequence, state, swimlane, timeline, tree), reached through ``epy_export``:
+its fences are expanded by :func:`expand_owner_diagrams`. ``mermaid`` and
+``nomnoml`` are not owner kinds (they name a syntax and a UML notation the
+owner does not draw), so they stay here.
 """
 
 from __future__ import annotations
 
 import re
+
+from epy_export.epy_suite_connect import (
+    diagram_owner,
+    expand_diagram_blocks,
+    identity_ids,
+)
+
+from epy_reports.epy_suite_connect._adapters.docs_bridge import (
+    epy_docs_available,
+)
 
 _MERMAID_FENCE_RE = re.compile(
     r"^[ \t]*`{3,}[ \t]*\{?\.?mermaid[^\n}]*\}?[ \t]*\n(?P<body>.*?)\n"
@@ -48,3 +64,42 @@ def diagram_engines(source: str) -> set[str]:
     if _NOMNOML_FENCE_RE.search(source):
         engines.add("nomnoml")
     return engines
+
+
+_active: str | None = None
+
+
+def set_identity(theme_id: str) -> None:
+    """Remember the theme in force as the identity diagrams are drawn with.
+
+    A custom theme is no identity of the owner, so it leaves the first
+    identity the owner publishes in force.
+    """
+    global _active
+    _active = theme_id if theme_id in identity_ids() else None
+
+
+def diagram_identity() -> str:
+    """Return the identity the owner's diagrams are drawn with."""
+    return _active if _active is not None else identity_ids()[0]
+
+
+def expand_owner_diagrams(source: str, language: str) -> str:
+    """Replace the owner's diagram fences by its static raw-HTML fences.
+
+    Args:
+        source: The Markdown body.
+        language: ``"es"`` or ``"en"``, the language of the drawing's text.
+
+    Returns:
+        The Markdown with each owner fence expanded; unchanged when ePy
+        Docs is not available on this machine.
+
+    Raises:
+        DiagramError: Naming the line and kind of a fence the owner rejects.
+    """
+    if not epy_docs_available():
+        return source
+    return expand_diagram_blocks(
+        source, diagram_owner(), diagram_identity(), language
+    )

@@ -2,13 +2,14 @@
 
 The same dialog ships in epy_slides, epy_reports and epy_papers (only the
 imports differ) so inserting a design block feels identical in all three. Each
-block is shown as a neutral :func:`_previews.layout_preview` schematic so the
-user reads the block TYPE before inserting it.
+block is shown as a neutral schematic drawn by the export door from the regions
+declared below, so the user reads the block TYPE before inserting it.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from epy_export.epy_suite_connect import SchematicRegion, schematic_preview
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QDialog,
@@ -22,9 +23,71 @@ from PySide6.QtWidgets import (
 
 from epy_reports._core import _i18n as i18n
 from epy_reports._core._utils._design import DESIGN_BLOCK_LABELS, DESIGN_BLOCKS
-from epy_reports._design._ui._previews import LAYOUT_THUMB, layout_preview
+
+LAYOUT_THUMB = QSize(104, 64)
+"""Size of the schematic thumbnail of one block."""
 
 _KIND_ROLE = 0x0100  # Qt.UserRole
+
+def _regions(
+    *rows: tuple[str, float, float, float, float],
+) -> tuple[SchematicRegion, ...]:
+    """Build schematic regions from `(role, x, y, width, height)` rows."""
+    return tuple(
+        SchematicRegion(role, (x, y, w, h)) for role, x, y, w, h in rows
+    )
+
+
+# The regions of each block, in percent of the schematic area. The door
+# paints them; no branch here names a block.
+_BLOCK_REGIONS: dict[str, tuple[SchematicRegion, ...]] = {
+    "lead": _regions(("text", 0, 20, 92, 60)),
+    "badge": _regions(
+        ("heading", 0, 0, 70, 10),
+        ("panel", 0, 40, 28, 24),
+        ("text", 34, 44, 50, 16),
+    ),
+    "card": _regions(("panel", 0, 10, 100, 85)),
+    "cards": _regions(
+        ("heading", 0, 0, 55, 10),
+        ("panel", 0, 25, 30, 70),
+        ("panel", 35, 25, 30, 70),
+        ("panel", 70, 25, 30, 70),
+    ),
+    "stat": _regions(
+        ("heading", 0, 0, 55, 10),
+        ("panel", 25, 30, 50, 40),
+    ),
+    "stats": _regions(
+        ("heading", 0, 0, 55, 10),
+        ("panel", 0, 30, 30, 40),
+        ("panel", 35, 30, 30, 40),
+        ("panel", 70, 30, 30, 40),
+    ),
+    "timeline": _regions(
+        ("heading", 0, 0, 50, 10),
+        ("text", 10, 30, 70, 14),
+        ("text", 10, 52, 70, 14),
+        ("text", 10, 74, 70, 14),
+    ),
+    "agenda": _regions(
+        ("heading", 0, 0, 50, 10),
+        ("text", 0, 30, 80, 14),
+        ("text", 0, 52, 80, 14),
+        ("text", 0, 74, 80, 14),
+    ),
+    "verdict": _regions(
+        ("heading", 0, 0, 50, 10),
+        ("panel", 0, 25, 100, 30),
+        ("text", 0, 65, 80, 14),
+    ),
+    "checklist": _regions(
+        ("heading", 0, 0, 50, 10),
+        ("text", 10, 30, 70, 14),
+        ("text", 10, 52, 70, 14),
+        ("text", 10, 74, 70, 14),
+    ),
+}
 
 # One-line descriptions per block (English; translated at display time).
 _BLOCK_DESC = {
@@ -64,7 +127,8 @@ class DesignBlockDialog(QDialog):
         for kind in DESIGN_BLOCKS:
             label = DESIGN_BLOCK_LABELS.get(kind, kind.title())
             item = QListWidgetItem(label)
-            item.setIcon(QIcon(layout_preview(kind)))
+            thumb = schematic_preview(_BLOCK_REGIONS[kind], LAYOUT_THUMB)
+            item.setIcon(QIcon(thumb))
             item.setData(_KIND_ROLE, kind)
             item.setToolTip(i18n.tr(_BLOCK_DESC.get(kind, "")))
             item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter)

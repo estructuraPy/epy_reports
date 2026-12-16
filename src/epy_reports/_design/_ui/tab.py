@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import epy_export
+from epy_export.epy_suite_connect import DiagramInsertDialog, diagram_owner
 from PySide6.QtCore import QMarginsF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QDesktopServices,
@@ -37,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from epy_reports._core import _i18n as i18n
 from epy_reports._core._export import _snippets as snippets
+from epy_reports._core._export._diagrams import diagram_identity
 from epy_reports._core._export._renderer import (
     append_annex_section,
     inject_page_numbers,
@@ -989,6 +991,21 @@ class MarkdownTab(QWidget):
     def insert_code_block(self) -> None:
         """Insert a fenced Python code block skeleton."""
         self._insert_template(snippets.CODE_BLOCK_TEMPLATE, "CODE")
+
+    def insert_diagram(self) -> None:
+        """Insert a diagram fence drawn by the one owner of the vocabulary.
+
+        The owner is ePy Docs, reached through ``epy_export``; the dialog
+        is the shared one, themed with the identity the preview uses.
+        """
+        dialog = DiagramInsertDialog(
+            diagram_owner(),
+            language=i18n.current_language(),
+            identity_id=diagram_identity(),
+            parent=self,
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._insert_template(dialog.markdown(), "")
 
     def insert_design_block(self, kind: str = "stat") -> None:
         """Insert a shared design block (card, big stat, timeline, ...)."""

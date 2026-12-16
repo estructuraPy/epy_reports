@@ -23,6 +23,7 @@ import pypandoc
 from epy_reports._core._export._diagrams import (
     diagram_engines,
     expand_diagrams,
+    expand_owner_diagrams,
 )
 from epy_reports._core._export._media_export import (
     collect_diagrams,
@@ -1460,6 +1461,7 @@ def render_markdown(
     prepared = inject_heading_ids(prepared)
     prepared = _expand_page_breaks(prepared)
     prepared = expand_diagrams(prepared)
+    prepared = expand_owner_diagrams(prepared, lang)
     # Static (PDF) export: WebGL canvases do not print reliably, so a
     # fence with a fallback= image degrades to that image; without one it
     # stays interactive (best effort). has_plotly() is checked below,

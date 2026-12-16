@@ -321,3 +321,19 @@ def test_the_identity_carries_the_layout_and_resolved_font_files():
     assert identity.layout_id == "handwritten"
     assert identity.layout["layout_id"] == "handwritten"
     assert identity.fonts["table"].faces
+
+
+def test_applicable_formats_are_listed_and_buildable(monkeypatch):
+    monkeypatch.setattr(
+        docs_bridge, "format_ids", lambda: ("report", "poster", "memo")
+    )
+    monkeypatch.setattr(
+        docs_bridge, "DOCUMENT_TYPES", ("memo", "report", "book")
+    )
+    assert docs_bridge.applicable_page_formats() == ["report", "memo"]
+
+
+def test_every_published_format_is_applicable_today():
+    from epy_export.epy_suite_connect import format_ids
+
+    assert docs_bridge.applicable_page_formats() == list(format_ids())

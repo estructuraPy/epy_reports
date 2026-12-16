@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from epy_reports._core import _i18n as i18n
+from epy_reports.epy_suite_connect._adapters import docs_bridge
 
 #: Axis -> the English window title and prompt (keys of the Spanish table).
 _TEXT = {
@@ -61,6 +62,11 @@ class AppearanceDialog(QDialog):
             axis,
             language=i18n.current_language(),
             current_id=current_id,
+            ids=(
+                docs_bridge.applicable_page_formats()
+                if axis == "format"
+                else None
+            ),
             parent=self,
         )
         title, prompt = _TEXT[axis]

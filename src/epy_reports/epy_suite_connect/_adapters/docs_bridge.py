@@ -50,6 +50,7 @@ from epy_export import (
     load_backend,
     render,
 )
+from epy_export.epy_suite_connect import format_ids
 
 ENGINE_ID = "docs"
 IDENTITY_DOOR = "epy_docs.epy_suite_connect"
@@ -151,6 +152,20 @@ def load_identity(layout_id: str) -> LayoutIdentity:
         for role, font in resolved.roles.items()
     }
     return LayoutIdentity(layout_id=layout_id, layout=layout, fonts=fonts)
+
+
+def applicable_page_formats() -> list[str]:
+    """Return the page formats this application can apply end to end.
+
+    A page format is applicable when the thumbnail gallery lists it (the
+    preview composes it) AND the generic writer builds it as a document
+    kind (the export applies it).
+
+    Returns:
+        The format ids, in the gallery's own order.
+    """
+    writable = set(DOCUMENT_TYPES)
+    return [fmt for fmt in format_ids() if fmt in writable]
 
 
 def list_document_types() -> list[str]:

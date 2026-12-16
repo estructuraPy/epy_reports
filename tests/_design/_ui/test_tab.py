@@ -1428,3 +1428,106 @@ def test_page_layout_uses_expected_page_size_id(
 
     layout = MarkdownTab._page_layout(key)
     assert layout.pageSize().id() == expected_id
+
+
+class _StandInOwner:
+    """The calls the export door makes of the owner of the vocabulary."""
+
+    def diagram_kinds(self) -> tuple[str, ...]:
+        return ("flow",)
+
+    def diagram_kind_name(self, kind: str, language: str) -> str:
+        return {"es": "Flujo", "en": "Flow"}[language]
+
+    def diagram_sample(self, kind: str, language: str) -> str:
+        return "a -> b"
+
+    def diagram_validate(self, kind: str, source: str) -> None:
+        if not source.strip():
+            raise ValueError("an empty diagram")
+
+    def diagram_html(
+        self, kind: str, source: str, identity_id: str, language: str
+    ) -> str:
+        return (
+            f"<figure data-id='{identity_id}' data-lang='{language}'>"
+            f"{source}</figure>"
+        )
+
+
+@pytest.fixture
+def diagram_dialog(monkeypatch, qapp):
+    """Wire the tab to a stand-in owner and a dialog without a web view."""
+    from epy_export.epy_suite_connect import DiagramInsertDialog
+    from PySide6.QtWidgets import QLabel
+
+    from epy_reports._core._export import _diagrams
+
+    class _View(QLabel):
+        def setHtml(self, html: str) -> None:  # noqa: N802 - Qt's name
+            self.setText(html)
+
+    built = []
+
+    def build(owner, *, language, identity_id, parent):
+        dialog = DiagramInsertDialog(
+            owner,
+            language=language,
+            identity_id=identity_id,
+            view_factory=_View,
+            parent=parent,
+        )
+        built.append(dialog)
+        return dialog
+
+    stand_in = _StandInOwner()
+    monkeypatch.setattr(tab_mod, "DiagramInsertDialog", build)
+    monkeypatch.setattr(tab_mod, "diagram_owner", lambda: stand_in)
+    monkeypatch.setattr(_diagrams, "diagram_owner", lambda: stand_in)
+    monkeypatch.setattr(_diagrams, "epy_docs_available", lambda: True)
+    monkeypatch.setattr(
+        DiagramInsertDialog, "exec", lambda self: QDialog.DialogCode.Accepted
+    )
+    return built
+
+
+def test_insert_diagram_inserts_the_owners_fenced_block(tab, diagram_dialog):
+    tab.set_initial_text("", path=None)
+    tab.insert_diagram()
+    assert "```flow\na -> b\n```" in tab.text()
+
+
+def test_insert_diagram_rejected_inserts_nothing(
+    tab, diagram_dialog, monkeypatch
+):
+    from epy_export.epy_suite_connect import DiagramInsertDialog
+
+    monkeypatch.setattr(
+        DiagramInsertDialog, "exec", lambda self: QDialog.DialogCode.Rejected
+    )
+    tab.set_initial_text("", path=None)
+    tab.insert_diagram()
+    assert tab.text() == ""
+
+
+@pytest.mark.parametrize(
+    ("language", "title"),
+    [("en", "Insert diagram"), ("es", "Insertar diagrama")],
+)
+def test_the_diagram_dialog_speaks_the_apps_language(
+    tab, diagram_dialog, monkeypatch, language, title
+):
+    from epy_reports._core import _i18n
+
+    monkeypatch.setattr(_i18n, "_lang", language)
+    tab.set_initial_text("", path=None)
+    tab.insert_diagram()
+    assert diagram_dialog[0].windowTitle() == title
+
+
+def test_the_preview_receives_the_expanded_block(diagram_dialog):
+    from epy_reports._core._export._renderer import render_markdown
+
+    html = render_markdown("# T\n\n```flow\na -> b\n```\n")
+    assert "<figure data-id=" in html
+    assert "a -&gt; b</figure>" in html or "a -> b</figure>" in html

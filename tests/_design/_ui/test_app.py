@@ -1926,94 +1926,121 @@ def test_ensure_utf8_streams_is_safe():
     app_mod._ensure_utf8_streams()
 
 
-def test_run_register_uses_winreg(monkeypatch):
-    """``_run_register`` prints the changes returned by winreg_assoc."""
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
+def test_run_register_uses_the_door(monkeypatch):
+    """``_run_register`` prints the changes returned by the door."""
+    from epy_export.epy_suite_connect import file_association
 
     monkeypatch.setattr(
-        winreg_assoc, "register", lambda make_default=False: ["did a thing"]
+        file_association,
+        "register",
+        lambda assoc, make_default: ["did a thing"],
     )
     monkeypatch.setattr(
-        winreg_assoc, "open_default_apps_settings", lambda: True
+        file_association, "open_default_apps_settings", lambda assoc: True
     )
     assert app_mod._run_register(make_default=False) == 0
 
 
 def test_run_unregister_reports_nothing(monkeypatch):
     """``_run_unregister`` reports when there was nothing to remove."""
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
+    from epy_export.epy_suite_connect import file_association
 
-    monkeypatch.setattr(winreg_assoc, "unregister", lambda: [])
+    monkeypatch.setattr(file_association, "unregister", lambda assoc: [])
     assert app_mod._run_unregister() == 0
 
 
 def test_run_set_default_failure_returns_2(monkeypatch):
     """A failed Settings launch returns exit code 2."""
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
+    from epy_export.epy_suite_connect import file_association
 
     monkeypatch.setattr(
-        winreg_assoc, "open_default_apps_settings", lambda: False
+        file_association, "open_default_apps_settings", lambda assoc: False
     )
     assert app_mod._run_set_default() == 2
 
 
 def test_run_set_default_success_returns_0(monkeypatch):
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
+    from epy_export.epy_suite_connect import file_association
 
     monkeypatch.setattr(
-        winreg_assoc, "open_default_apps_settings", lambda: True
+        file_association, "open_default_apps_settings", lambda assoc: True
     )
     assert app_mod._run_set_default() == 0
 
 
 def test_run_register_make_default_opens_settings(monkeypatch):
     """--register --as-default also opens the Default apps Settings page."""
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
+    from epy_export.epy_suite_connect import file_association
 
     opened = []
     monkeypatch.setattr(
-        winreg_assoc, "register", lambda make_default=False: ["did a thing"]
+        file_association,
+        "register",
+        lambda assoc, make_default: ["did a thing"],
     )
     monkeypatch.setattr(
-        winreg_assoc, "open_default_apps_settings",
-        lambda: opened.append(1),
+        file_association,
+        "open_default_apps_settings",
+        lambda assoc: opened.append(1),
     )
     assert app_mod._run_register(make_default=True) == 0
     assert opened == [1]
 
 
 def test_run_register_runtime_error_returns_2(monkeypatch, capsys):
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
+    from epy_export.epy_suite_connect import file_association
 
-    def _raise(make_default=False):
+    def _raise(assoc, make_default):
         raise RuntimeError("Windows only")
 
-    monkeypatch.setattr(winreg_assoc, "register", _raise)
+    monkeypatch.setattr(file_association, "register", _raise)
     assert app_mod._run_register(make_default=False) == 2
     assert "error:" in capsys.readouterr().err
 
 
 def test_run_unregister_runtime_error_returns_2(monkeypatch, capsys):
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
+    from epy_export.epy_suite_connect import file_association
 
-    def _raise():
+    def _raise(assoc):
         raise RuntimeError("Windows only")
 
-    monkeypatch.setattr(winreg_assoc, "unregister", _raise)
+    monkeypatch.setattr(file_association, "unregister", _raise)
     assert app_mod._run_unregister() == 2
     assert "error:" in capsys.readouterr().err
 
 
 def test_run_unregister_prints_each_removed_change(monkeypatch, capsys):
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
+    from epy_export.epy_suite_connect import file_association
 
     monkeypatch.setattr(
-        winreg_assoc, "unregister", lambda: ["Removed X", "Removed Y"]
+        file_association,
+        "unregister",
+        lambda assoc: ["Removed X", "Removed Y"],
     )
     assert app_mod._run_unregister() == 0
     out = capsys.readouterr().out
     assert "Removed X" in out
     assert "Removed Y" in out
+
+
+def test_the_association_names_this_app_and_its_document_extensions():
+    assoc = app_mod.FILE_ASSOCIATION
+    assert assoc.app_name == "epy_reports"
+    assert assoc.extensions == (".md", ".markdown", ".qmd")
+    assert assoc.launch_module == "epy_reports._design._ui.app"
+
+
+def test_the_door_receives_this_apps_association(monkeypatch):
+    from epy_export.epy_suite_connect import file_association
+
+    seen = []
+    monkeypatch.setattr(
+        file_association,
+        "register",
+        lambda assoc, make_default: seen.append(assoc) or ["did a thing"],
+    )
+    assert app_mod._run_register(make_default=False) == 0
+    assert seen == [app_mod.FILE_ASSOCIATION]
 
 
 def test_run_gui_boots_app_shows_window_and_opens_existing_files(
@@ -3400,3 +3427,52 @@ def test_manual_documents_resolve_every_bundled_image_placeholder(filename):
     assert text.strip()
     assert "__EPY_LOGO__" not in text
     assert "__SHOT_" not in text
+
+
+def test_the_elements_menu_offers_insert_diagram(window):
+    assert window.act_insert_diagram in window.elements_menu.actions()
+    assert window.act_insert_diagram.text() == "Insert diagram…"
+
+
+def test_insert_diagram_in_spanish_is_labelled_in_spanish(window):
+    i18n.set_language("es")
+    try:
+        assert window.act_insert_diagram.text() == "Insertar diagrama…"
+    finally:
+        i18n.set_language("en")
+
+
+def test_insert_diagram_forwards_to_the_active_tab(window, monkeypatch):
+    tab = window._new_tab()
+    called = []
+    monkeypatch.setattr(tab, "insert_diagram", lambda: called.append("go"))
+    window.act_insert_diagram.trigger()
+    assert called == ["go"]
+
+
+def test_insert_diagram_reports_an_owner_that_cannot_be_reached(
+    window, monkeypatch
+):
+    from epy_export.epy_suite_connect import DiagramError
+
+    tab = window._new_tab()
+    shown = []
+    monkeypatch.setattr(
+        app_mod.QMessageBox,
+        "warning",
+        staticmethod(lambda *args: shown.append(str(args[2]))),
+    )
+
+    def refuse():
+        raise DiagramError("the diagram owner cannot be imported")
+
+    monkeypatch.setattr(tab, "insert_diagram", refuse)
+    window._insert_diagram()
+    assert shown == ["the diagram owner cannot be imported"]
+
+
+def test_applying_a_theme_sets_the_diagram_identity(window, monkeypatch):
+    seen = []
+    monkeypatch.setattr(app_mod, "set_diagram_identity", seen.append)
+    window._refresh_document_theme()
+    assert seen == [window._current_theme.id]

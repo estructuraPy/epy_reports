@@ -125,6 +125,7 @@ _ES: dict[str, str] = {
     "Callout: Important": "Llamado: Importante",
     "Callout: Caution": "Llamado: Precaución",
     "Design block…": "Bloque de diseño…",
+    "Insert diagram…": "Insertar diagrama…",
     "Page break": "Salto de página",
     "Section break (Roman i, ii, iii)": "Salto de sección (romano i, ii, iii)",
     "Section break (Arabic 1, 2, 3)": "Salto de sección (arábigo 1, 2, 3)",

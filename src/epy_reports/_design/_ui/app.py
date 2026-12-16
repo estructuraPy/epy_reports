@@ -14,9 +14,11 @@ from typing import TYPE_CHECKING
 
 from epy_export import ORGANIZATION, apply_chrome
 from epy_export.epy_suite_connect import (
+    DiagramError,
+    FileAssociation,
     appearance_label,
     delete_template,
-    format_ids,
+    file_association,
     identity_ids,
     list_templates,
     load_template,
@@ -50,12 +52,16 @@ from PySide6.QtWidgets import (
 from epy_reports._core import _i18n as i18n
 from epy_reports._core._export import _snippets as snippets
 from epy_reports._core._export import _themes as themes
+from epy_reports._core._export._diagrams import (
+    set_identity as set_diagram_identity,
+)
 from epy_reports._core._export._renderer import export_docx, render_markdown
 from epy_reports._core._utils._design import document_css
 from epy_reports._design._ui.about_dialog import _load_branding_pixmap
 from epy_reports._design._ui.tab import MarkdownTab
 from epy_reports.epy_suite_connect._adapters.docs_bridge import (
     STANDARD_FORMAT,
+    applicable_page_formats,
     epy_docs_available,
 )
 
@@ -63,6 +69,16 @@ if TYPE_CHECKING:
     from epy_export.epy_suite_connect import AppHeader
 
 APP_NAME = "epy_reports"
+
+FILE_ASSOCIATION = FileAssociation(
+    app_name=APP_NAME,
+    display_name=APP_NAME,
+    description="Quarto/Markdown editor with live preview and PDF export.",
+    extensions=(".md", ".markdown", ".qmd"),
+    ext_description="Markdown/Quarto Document",
+    launch_module="epy_reports._design._ui.app",
+)
+"""What this app registers for Markdown and Quarto documents."""
 
 SUPPORTED_EXTENSIONS = {".md", ".markdown", ".qmd"}
 
@@ -252,7 +268,10 @@ class MarkdownWindow(QMainWindow):
         # The page format is stored the same way; the plain page is what
         # a first launch starts on.
         self._page_format: str = _startup_choice(
-            self._settings, "page_format", format_ids(), STANDARD_FORMAT
+            self._settings,
+            "page_format",
+            applicable_page_formats(),
+            STANDARD_FORMAT,
         )
         self._apply_theme(self._current_theme.id, persist=False)
 
@@ -550,6 +569,11 @@ class MarkdownWindow(QMainWindow):
             lambda: self._on_active_tab("insert_code_block")
         )
 
+        # The diagram vocabulary has ONE owner (ePy Docs); the dialog is the
+        # shared one from the export door.
+        self.act_insert_diagram = QAction("Insert diagram…", self)
+        self.act_insert_diagram.triggered.connect(self._insert_diagram)
+
         # Shared design blocks (cards, big stats, timelines, agendas) opened
         # through a visual picker, like the slide-layout picker in epy_slides.
         self.act_design_block = QAction("Design block…", self)
@@ -723,6 +747,7 @@ class MarkdownWindow(QMainWindow):
         self.elements_menu.addAction(self.act_ins_footnote)
         self.elements_menu.addSeparator()
         self.elements_menu.addAction(self.act_ins_code_block)
+        self.elements_menu.addAction(self.act_insert_diagram)
         self.callout_sub = self.elements_menu.addMenu("Callout")
         for act in self.callout_actions:
             self.callout_sub.addAction(act)
@@ -1022,7 +1047,7 @@ class MarkdownWindow(QMainWindow):
         """Lay every tab out in the page format ``format_id``.
 
         Args:
-            format_id: An id from ``epy_export``'s ``format_ids``.
+            format_id: An id from ``applicable_page_formats``.
             persist: When ``True`` save the choice to QSettings, as the
                 theme is.
         """
@@ -1047,6 +1072,7 @@ class MarkdownWindow(QMainWindow):
         it is used as it is and the format chooser is disabled.
         """
         theme = self._current_theme
+        set_diagram_identity(theme.id)
         custom = theme.id in themes.user_theme_ids()
         self.act_format_gallery.setEnabled(not custom)
         self._document_theme = (
@@ -1143,6 +1169,13 @@ class MarkdownWindow(QMainWindow):
             apply(dialog.selected_id())
         else:
             apply(previous, persist=False)
+
+    def _insert_diagram(self) -> None:
+        """Open the shared diagram dialog on the active tab."""
+        try:
+            self._on_active_tab("insert_diagram")
+        except DiagramError as exc:
+            QMessageBox.warning(self, APP_NAME, str(exc))
 
     def _open_design_block_picker(self) -> None:
         """Open the design-block picker; insert the chosen block on accept."""
@@ -1436,7 +1469,7 @@ class MarkdownWindow(QMainWindow):
 
         page_format = tpl.get("page_format")
         if page_format:
-            if page_format in format_ids():
+            if page_format in applicable_page_formats():
                 self._apply_page_format(page_format)
             else:
                 QMessageBox.warning(
@@ -2429,10 +2462,10 @@ def _run_gui(files: list[str]) -> int:
 
 def _run_register(make_default: bool) -> int:
     """Register the app for ``.md`` / ``.qmd`` on Windows."""
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
-
     try:
-        changes = winreg_assoc.register(make_default=make_default)
+        changes = file_association.register(
+            FILE_ASSOCIATION, make_default=make_default
+        )
     except RuntimeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -2452,15 +2485,13 @@ def _run_register(make_default: bool) -> int:
             "Pick each extension (.md, .markdown, .qmd) and select\n"
             f"{APP_NAME} from the list."
         )
-        winreg_assoc.open_default_apps_settings()
+        file_association.open_default_apps_settings(FILE_ASSOCIATION)
     return 0
 
 
 def _run_set_default() -> int:
     """Open Settings → Default apps so the user can pick this app."""
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
-
-    if not winreg_assoc.open_default_apps_settings():
+    if not file_association.open_default_apps_settings(FILE_ASSOCIATION):
         print(
             "Could not open the Settings page. Open it manually: "
             "Settings → Apps → Default apps → search "
@@ -2477,10 +2508,8 @@ def _run_set_default() -> int:
 
 def _run_unregister() -> int:
     """Remove the file-association keys created by ``--register``."""
-    from epy_reports._core._utils import _winreg_assoc as winreg_assoc
-
     try:
-        changes = winreg_assoc.unregister()
+        changes = file_association.unregister(FILE_ASSOCIATION)
     except RuntimeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
