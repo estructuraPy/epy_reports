@@ -50,6 +50,7 @@ from epy_export import (
     load_backend,
     render,
 )
+from epy_export.epy_suite_connect import docs_asset as _shared_docs_asset
 from epy_export.epy_suite_connect import format_ids, read_identity
 
 ENGINE_ID = "docs"
@@ -166,7 +167,7 @@ def docs_asset(asset_id: str) -> Path:
             cannot be reached.
     """
     door = load_backend(IDENTITY_DOOR, why=f"resolve the asset {asset_id!r}")
-    return Path(door.resolve_asset(asset_id))
+    return _shared_docs_asset(door, asset_id)
 
 
 def docx_reference(layout_id: str) -> Path | None:
@@ -189,7 +190,7 @@ def docx_reference(layout_id: str) -> Path | None:
     )
     if asset_id not in door.asset_catalog("templates")["assets"]:
         return None
-    return Path(door.resolve_asset(asset_id))
+    return _shared_docs_asset(door, asset_id)
 
 
 def symbol_categories(language: str) -> tuple[Any, ...]:

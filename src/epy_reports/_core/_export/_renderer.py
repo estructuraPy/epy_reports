@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from epy_export.epy_suite_connect import (
+    citation_options,
     citation_style_names,
     expand_plotly,
     has_plotly,
@@ -189,31 +190,22 @@ def _resolve_doc_path(value: str, base_dir: Path | None) -> Path | None:
 def _citation_options(
     metadata: dict[str, str], base_dir: Path | None
 ) -> tuple[Path | None, str | Path | None]:
-    """Resolve the ``bibliography`` / ``csl`` front matter of a document.
+    """Resolve the bibliography and style front matter of a document.
 
-    A ``bibliography`` that resolves on disk enables citations; ``csl``
-    is optional. A bundled style (``ieee``, ``apa``, ``chicago``...) is
-    passed to the engine by its declared id; any other ``.csl`` file is
-    passed as a path, and the engine reads the citation family it
-    declares. A ``csl`` value that resolves to nothing selects the
-    engine's default style.
+    The reading is shared (``epy_export``); this module supplies the keys
+    that name the style and the way a value resolves to a file.
 
     Returns:
         ``(bibliography file or None, style id / .csl path or None)``.
     """
-    bib_value = metadata.get("bibliography")
-    if not bib_value:
-        return None, None
-    bib_path = _resolve_doc_path(bib_value, base_dir)
-    if bib_path is None:
-        return None, None
-    csl_path = _resolve_csl(metadata.get("csl"), base_dir)
-    if csl_path is None:
-        return bib_path, None
-    style_id = csl_path.stem.removeprefix("csl_").replace("_", "-")
-    if style_id in citation_style_names():
-        return bib_path, style_id
-    return bib_path, csl_path
+    return citation_options(
+        metadata,
+        base_dir,
+        style_keys=("csl",),
+        resolve_doc_path=_resolve_doc_path,
+        resolve_csl=_resolve_csl,
+        style_names=citation_style_names,
+    )
 
 
 def _expand_quarto_callouts(source: str) -> str:
