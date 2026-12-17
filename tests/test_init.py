@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
 import textwrap
+from importlib import resources
 from pathlib import Path
+
+import pytest
 
 import epy_reports
 
@@ -136,3 +140,34 @@ class TestImportWithoutPySide6:
         result = _run_isolated(("PySide6", "PyQt6", "PyQt5", "PySide2"), probe)
         assert result.returncode == 0, result.stderr
         assert "OK" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# _config folders: every file is declared, every declaration exists
+# ---------------------------------------------------------------------------
+
+_CONFIG = Path(str(resources.files("epy_reports._config")))
+_CATALOGS = {
+    "_citations": "citation_styles",
+    "_media": "media_assets",
+    "_templates": "template_assets",
+    "_vendor": "vendor_libraries",
+}
+
+
+@pytest.mark.parametrize(("folder", "catalog_id"), sorted(_CATALOGS.items()))
+def test_asset_folder_matches_its_declaring_epyson(folder, catalog_id):
+    """The ``files`` list of a folder's catalog names exactly its assets."""
+    directory = _CONFIG / folder
+    catalog = json.loads(
+        (directory / f"{catalog_id}.epyson").read_text(encoding="utf-8")
+    )
+    assert catalog["catalog_id"] == catalog_id
+    present = {
+        p.name
+        for p in directory.iterdir()
+        if p.is_file() and p.suffix not in {".py", ".pyc"}
+        and p.name != f"{catalog_id}.epyson"
+    }
+    assert set(catalog["files"]) == present
+    assert len(catalog["files"]) == len(set(catalog["files"]))

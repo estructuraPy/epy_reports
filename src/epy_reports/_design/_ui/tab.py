@@ -19,6 +19,7 @@ from epy_export.epy_suite_connect import (
     find_labels,
     image_markdown,
     is_truthy,
+    next_label_suffix,
     parse_front_matter,
     parse_header_cells,
     primary_placeholder,
@@ -105,34 +106,6 @@ _PAGED_TIMEOUT_MS = 60_000
 _MATHJAX_POLL_MS = 100
 _RELEASE_TIMEOUT_MS = 1_000
 """Longest wait for the preview view to let go of its page file."""
-
-
-def next_label_suffix(text: str, kind: str) -> str:
-    """Return the next sequential integer suffix for ``kind`` labels.
-
-    Scans all Quarto labels of the given kind in ``text`` (e.g.
-    ``fig``, ``tbl``, ``eq``, ``sec``).  Among suffixes that are pure
-    integers, returns ``str(max + 1)``.  When no integer suffix exists
-    the function returns ``"1"``.
-
-    Args:
-        text: Full Markdown buffer contents.
-        kind: Label kind — one of ``fig``, ``tbl``, ``eq``, ``sec``.
-
-    Returns:
-        Short sequential string, e.g. ``"3"`` when ``{#fig-1}`` and
-        ``{#fig-2}`` are already present.
-    """
-    labels = find_labels(text)
-    ints: list[int] = []
-    prefix = f"{kind}-"
-    for label in labels:
-        if label.kind != kind:
-            continue
-        suffix = label.name[len(prefix):]
-        if suffix.isdigit():
-            ints.append(int(suffix))
-    return str(max(ints) + 1) if ints else "1"
 
 
 def next_footnote_suffix(text: str) -> str:

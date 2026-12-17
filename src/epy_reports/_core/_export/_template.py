@@ -14,6 +14,7 @@ from urllib.parse import unquote
 # copies differed only in how much of the rule their docstring
 # wrote down; the accepted spellings were already the same.
 from epy_export import is_truthy
+from epy_export.epy_suite_connect import base_href
 
 _PAGEDJS_RUNNER = """
 <script>
@@ -482,16 +483,6 @@ def _pagedjs_head(page_size: str, margin: str = DEFAULT_PAGE_MARGIN) -> str:
     )
 
 
-def _base_href(base_dir: Path | None) -> str:
-    """Build a ``<base>`` tag so relative images and links resolve."""
-    if base_dir is None:
-        return ""
-    uri = base_dir.resolve().as_uri()
-    if not uri.endswith("/"):
-        uri += "/"
-    return f'<base href="{uri}">'
-
-
 _IMG_SRC_RE = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)(")', re.IGNORECASE)
 
 _IMG_MIME = {
@@ -793,7 +784,7 @@ def build_html_document(
     if embed_images:
         header = _embed_local_images(header, base_dir)
         body = _embed_local_images(body, base_dir)
-    base_tag = "" if embed_images else _base_href(base_dir)
+    base_tag = "" if embed_images else base_href(base_dir)
     # Anchor links break exactly when a <base> is present (it captures
     # #fragment hrefs); the interceptor ships if and only if the base does.
     anchor_nav = _ANCHOR_NAV if base_tag else ""

@@ -21,11 +21,12 @@ from epy_export.epy_suite_connect import (
     ThemeError,
     UserTheme,
     identity_css,
+    list_user_theme_files,
     read_theme_file,
+    write_user_theme_json,
 )
 
 from epy_reports._core._export._themes_base import Theme
-from epy_reports._core._loaders import _loader
 from epy_reports.epy_suite_connect._adapters import docs_bridge
 
 if TYPE_CHECKING:
@@ -112,7 +113,7 @@ def _contrast_text(bg_hex: str) -> str:
 # ---------------------------------------------------------------- load
 #
 # All raw ``.epyson`` I/O (bundled assets and user-saved themes) is
-# delegated to ``epy_reports._core._loaders._loader`` -- this module only
+# delegated to ``epy_export`` (user-theme file helpers) -- this module only
 # builds ``Theme``/CSS/Qt objects from the data it returns.
 
 
@@ -370,7 +371,7 @@ def read_user_themes() -> dict[str, UserTheme]:
     """
     published = docs_bridge.list_layouts()
     stored: dict[str, UserTheme] = {}
-    for path in _loader.list_user_theme_files(user_themes_dir()):
+    for path in list_user_theme_files(user_themes_dir()):
         if path.name.endswith(".new.epyson"):
             continue
         try:
@@ -434,7 +435,7 @@ def save_user_theme(
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / f"{chosen}.epyson"
     staged = directory / f"{chosen}.new.epyson"
-    _loader.write_user_theme_json(staged, payload)
+    write_user_theme_json(staged, payload)
     try:
         read_theme_file(staged)
     except ThemeError:

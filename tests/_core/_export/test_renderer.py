@@ -9,9 +9,12 @@ from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
 
+import plotly.graph_objects as go
 import pytest
+from epy_export.epy_suite_connect import expand_plotly
 from PySide6.QtWidgets import QApplication
 
+from epy_reports import figure_to_markdown
 from epy_reports._core import _i18n
 from epy_reports._core._export import _renderer as renderer
 from epy_reports._core._export._renderer import (
@@ -1502,3 +1505,11 @@ def test_malformed_svg_leaves_the_reference_unchanged(monkeypatch, tmp_path):
 
     assert out == source  # reference left untouched
     assert tmp_dir is not None  # the temp dir was still created
+
+
+def test_figure_to_markdown_real_fig_expands_to_an_interactive_div():
+    """A real Plotly figure round-trips through the shared plotly expander."""
+    fig = go.Figure(go.Scatter(y=[1, 2, 3]))
+    out = expand_plotly(figure_to_markdown(fig))
+    assert 'class="epy-plotly"' in out
+    assert "scatter" in out.lower()

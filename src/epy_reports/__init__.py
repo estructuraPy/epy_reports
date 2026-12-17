@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from epy_reports._core._export._plotly import figure_to_markdown
+from epy_export.epy_suite_connect import figure_to_markdown
 
 if TYPE_CHECKING:
     from epy_reports._core._export._renderer import render_markdown
