@@ -3286,3 +3286,17 @@ def test_the_theme_menu_follows_the_language(window):
     window._set_language("es")
     assert window.theme_controller.language == "es"
     assert window.theme_menu.title() != english
+
+
+def test_closing_the_window_leaves_no_preview_directory(window, qapp):
+    """A window closed by the user removes every tab's preview directory."""
+    tab = window._new_tab()
+    tab.editor.setPlainText("# Close me\n")
+    tab._render_now()
+    folder = tab._preview_tmp_dir
+    assert folder is not None and folder.is_dir()
+    for index in range(window.tabs.count()):
+        window.tabs.widget(index)._dirty = False
+    assert window.close()
+    qapp.processEvents()
+    assert not folder.exists()

@@ -2305,7 +2305,7 @@ class MarkdownWindow(QMainWindow):
             self._close_tab_at(index)
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        """Prompt to save every dirty tab before exiting."""
+        """Prompt to save every dirty tab, then release the previews."""
         for i in range(self.tabs.count()):
             widget = self.tabs.widget(i)
             if isinstance(widget, MarkdownTab) and not self._confirm_close(
@@ -2313,6 +2313,12 @@ class MarkdownWindow(QMainWindow):
             ):
                 event.ignore()
                 return
+        # The window is going away: every tab hands its preview directory
+        # back while the web engine is still alive to release the file.
+        for i in range(self.tabs.count()):
+            widget = self.tabs.widget(i)
+            if isinstance(widget, MarkdownTab):
+                widget.cleanup_preview_tmp()
         event.accept()
 
     # -------------------------------------------------- drag & drop
