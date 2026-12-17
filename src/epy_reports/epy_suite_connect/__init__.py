@@ -19,6 +19,8 @@ needs a display, before any toolkit loads.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from epy_reports.epy_suite_connect._studio._entry_points import (
     __getattr__ as __getattr__,  # lazy ``Report``
 )
@@ -31,6 +33,9 @@ from epy_reports.epy_suite_connect._studio._registration import (
     register,
     unregister,
 )
+
+if TYPE_CHECKING:  # the runtime name is the lazy ``__getattr__`` above
+    from epy_reports.report import Report
 
 __all__ = [
     "Report",
