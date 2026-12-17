@@ -756,3 +756,24 @@ body.paged.size-legal .doc-content  { width: 215.9mm; min-height: 355.6mm; }
         word-break: normal;
     }
 }
+
+/* A justified body must not stretch a one-line block: a heading, a
+   "Result:" line or a table cell is a short last line, so it stays at the
+   start; display equations are centred by their own block. */
+h1, h2, h3, h4, h5, h6, p, td, th {
+    text-align-last: start;
+}
+td, th {
+    text-align: start;
+}
+.math.display,
+mjx-container[display="true"] {
+    display: block;
+    text-align: center;
+    text-align-last: center;
+}
+
+/* A step table is short: keep it whole, so a header never stands alone. */
+.table-wrap {
+    break-inside: avoid;
+}

@@ -1517,3 +1517,16 @@ def test_a_repeated_table_caption_is_indexed_once():
 def test_append_annex_section_titles_by_language(lang, title):
     out = renderer.append_annex_section("Body.", lang)
     assert out.endswith(f"# {title}\n")
+
+
+def test_the_document_stylesheet_keeps_short_blocks_and_equations_in_place():
+    from importlib import resources
+
+    css = (
+        resources.files("epy_reports._config._templates")
+        .joinpath("style.css")
+        .read_text(encoding="utf-8")
+    )
+    assert "text-align-last: start" in css  # no stretched one-line blocks
+    assert 'mjx-container[display="true"]' in css  # equations stay centred
+    assert "break-inside: avoid" in css  # a step table is kept whole
