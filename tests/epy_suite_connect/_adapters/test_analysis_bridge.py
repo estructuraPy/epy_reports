@@ -173,7 +173,9 @@ _ARGS = {
 
 
 def test_a_memo_check_carries_the_numbers_the_trace_stored(monkeypatch):
-    values = SimpleNamespace(demand=120.0, capacity=150.0, dcr=0.8)
+    values = SimpleNamespace(
+        demand=120.0, capacity=150.0, dcr=0.8, unit="kN"
+    )
     trace = _Trace(
         [_Step("a", "formula"), _Step("v", "check", "pass", values)]
     )
@@ -183,14 +185,28 @@ def test_a_memo_check_carries_the_numbers_the_trace_stored(monkeypatch):
     (check,) = fake.memo["checks"]
     assert check.dcr == 0.8 and check.status == "SAFE"
     assert check.inputs == {"demand": 120.0, "capacity": 150.0}
+    assert check.input_units == {"demand": "kN", "capacity": "kN"}
     assert check.name == "v/en"
     assert check.code_refs == ["AISC360_22, equation F2-1"]
+
+
+def test_each_check_prints_its_own_unit(monkeypatch):
+    force = SimpleNamespace(demand=1.0, capacity=2.0, dcr=0.5, unit="kN")
+    stress = SimpleNamespace(demand=3.0, capacity=6.0, dcr=0.5, unit="MPa")
+    trace = _Trace(
+        [_Step("f", "check", "pass", force), _Step("s", "check", "pass", stress)]
+    )
+    fake = _memo(monkeypatch, {"B1": trace})
+    analysis_bridge.memo_markdown("t.epyson", **_ARGS)
+    first, second = fake.memo["checks"]
+    assert set(first.input_units.values()) == {"kN"}
+    assert set(second.input_units.values()) == {"MPa"}
 
 
 def test_a_failed_check_is_a_failure_and_an_uncited_one_has_no_reference(
     monkeypatch,
 ):
-    values = SimpleNamespace(demand=2.0, capacity=1.0, dcr=2.0)
+    values = SimpleNamespace(demand=2.0, capacity=1.0, dcr=2.0, unit="MPa")
     step = _Step("v", "check", "fail", values)
     step.cite_key = None
     fake = _memo(monkeypatch, {"B1": _Trace([step])})

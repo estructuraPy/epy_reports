@@ -155,6 +155,7 @@ def _memo_checks(
                 description=name,
                 formula_latex=step.symbol,
                 inputs={"demand": values.demand, "capacity": values.capacity},
+                input_units={"demand": values.unit, "capacity": values.unit},
                 result_value=values.dcr,
                 result_unit="",
                 dcr=values.dcr,
