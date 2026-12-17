@@ -1,10 +1,11 @@
-"""Render Quarto / Pandoc Markdown to a styled HTML document.
+"""Render Quarto / Pandoc-flavoured Markdown to a styled HTML document.
 
-The actual conversion is delegated to Pandoc (bundled by
-``pypandoc-binary``). A small Quarto preprocessor expands titled
+The conversion itself is the in-process Markdown engine of
+``epy_export`` (published on ``epy_export.epy_suite_connect``); no
+external converter is called. A small Quarto preprocessor expands titled
 fenced callouts so they render with a visible header. A second
 preprocessor resolves Quarto-style cross-references
-(``@fig-x``, ``@tbl-x``, ``@eq-x``, ``@sec-x``) before Pandoc
+(``@fig-x``, ``@tbl-x``, ``@eq-x``, ``@sec-x``) before the engine
 sees the source, so they render correctly even without a Quarto
 installation.
 """
@@ -18,10 +19,12 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, cast
 
-import pypandoc
 from epy_export.epy_suite_connect import (
+    citation_style_names,
     expand_plotly,
     has_plotly,
+    markdown_to_docx,
+    markdown_to_html,
     parse_front_matter,
     simplify_components_for_export,
     strip_front_matter,
@@ -158,43 +161,6 @@ def _resolve_csl(
         return None
     return _resolve_doc_path(csl_value or "", base_dir)
 
-PANDOC_FORMAT = (
-    "markdown"
-    "+fenced_divs"
-    "+bracketed_spans"
-    "+fenced_code_attributes"
-    "+link_attributes"
-    "+inline_code_attributes"
-    "+definition_lists"
-    "+tex_math_dollars"
-    "+tex_math_single_backslash"
-    "+inline_notes"
-    "-yaml_metadata_block"
-    "+pipe_tables"
-    "+grid_tables"
-    "+raw_html"
-    "+raw_attribute"
-    "+implicit_figures"
-    "+task_lists"
-    "+fancy_lists"
-    "+startnum"
-    "+example_lists"
-    "+citations"
-    "+abbreviations"
-    "+smart"
-    "+autolink_bare_uris"
-    "+strikeout"
-    "+subscript"
-    "+superscript"
-)
-
-PANDOC_ARGS = [
-    "--mathjax",
-    "--syntax-highlighting=tango",
-    "--section-divs",
-    "--wrap=preserve",
-]
-
 CALLOUT_KINDS = ("note", "tip", "warning", "important", "caution")
 
 
@@ -222,28 +188,33 @@ def _resolve_doc_path(value: str, base_dir: Path | None) -> Path | None:
     return candidate if candidate.is_file() else None
 
 
-def _bibliography_args(
+def _citation_options(
     metadata: dict[str, str], base_dir: Path | None
-) -> list[str]:
-    """Build the ``--citeproc`` / ``--bibliography`` Pandoc arguments.
+) -> tuple[Path | None, str | Path | None]:
+    """Resolve the ``bibliography`` / ``csl`` front matter of a document.
 
-    If the YAML front matter declares ``bibliography`` and the file
-    resolves on disk, citeproc is enabled. ``csl`` is optional.
+    A ``bibliography`` that resolves on disk enables citations; ``csl``
+    is optional. A bundled style (``ieee``, ``apa``, ``chicago``...) is
+    passed to the engine by its declared id; any other ``.csl`` file is
+    passed as a path, and the engine reads the citation family it
+    declares. A ``csl`` value that resolves to nothing selects the
+    engine's default style.
+
+    Returns:
+        ``(bibliography file or None, style id / .csl path or None)``.
     """
     bib_value = metadata.get("bibliography")
     if not bib_value:
-        return []
+        return None, None
     bib_path = _resolve_doc_path(bib_value, base_dir)
     if bib_path is None:
-        return []
-    extra: list[str] = [
-        "--citeproc",
-        f"--bibliography={bib_path}",
-    ]
+        return None, None
     csl_path = _resolve_csl(metadata.get("csl"), base_dir)
-    if csl_path is not None:
-        extra.append(f"--csl={csl_path}")
-    return extra
+    if csl_path is None:
+        return bib_path, None
+    if csl_path.stem in citation_style_names():
+        return bib_path, csl_path.stem
+    return bib_path, csl_path
 
 
 def _expand_quarto_callouts(source: str) -> str:
@@ -323,7 +294,7 @@ _FIGLINE_CAP_RE = re.compile(
 # would print it verbatim (the "{#fig-x} leaked into the caption" defect);
 # the resolver rewrites it to an invisible anchor span instead so @fig-
 # references keep a live target. fig-only on purpose: tbl/eq/sec attrs are
-# consumed by Pandoc (table captions, headings) or handled by _tag_eq.
+# consumed by the engine (table captions, headings) or handled by _tag_eq.
 _ORPHAN_FIG_ATTR_RE = re.compile(
     r"(?<![\)\]])\{#(?P<label>fig-[A-Za-z0-9_-]+)[^}]*\}"
 )
@@ -460,7 +431,7 @@ def _effective_lang(metadata: dict) -> str:
 
 
 def _resolve_crossrefs(source: str, lang: str = "en") -> str:
-    """Resolve Quarto cross-references in *source* before Pandoc sees it.
+    """Resolve Quarto cross-references in *source* before the engine sees it.
 
     Scans for ``{#fig-x}``, ``{#tbl-x}``, ``{#eq-x}``, ``{#sec-x}``
     label definitions and assigns sequential numbers per kind. Then
@@ -544,7 +515,7 @@ def _resolve_crossrefs(source: str, lang: str = "en") -> str:
         """Prefix table captions at their definition site.
 
         The raw ``{#tbl-x}`` attr is swapped for a bracketed anchor span:
-        plain Pandoc (unlike Quarto) does NOT consume attrs on caption
+        the plain engine (unlike Quarto) does NOT consume attrs on caption
         lines — left in place it prints verbatim inside every rendered
         table caption.
         """
@@ -678,7 +649,7 @@ _HEADING_ID_RE = re.compile(r"\{#(?P<id>[A-Za-z0-9_-]+)[^}]*\}")
 # Matches any Pandoc attribute block {…} in a heading (class, id, key=val).
 _HEADING_ATTR_BLOCK_RE = re.compile(r"\{[^}]+\}")
 
-# Standalone index markers on their own line (pre-pandoc form).
+# Standalone index markers on their own line (pre-conversion form).
 _TOC_MARKER_RE = re.compile(r"^\s*\[\[\s*toc\s*\]\]\s*$", re.IGNORECASE)
 _LOF_MARKER_RE = re.compile(r"^\s*\[\[\s*lof\s*\]\]\s*$", re.IGNORECASE)
 _LOT_MARKER_RE = re.compile(r"^\s*\[\[\s*lot\s*\]\]\s*$", re.IGNORECASE)
@@ -694,7 +665,7 @@ _SECTION_ARABIC_RE = re.compile(
     r"^\s*\[\[\s*section-arabic\s*\]\]\s*$", re.IGNORECASE
 )
 
-# Post-pandoc marker paragraphs (``[[toc]]`` -> ``<p>[[toc]]</p>``).
+# Post-conversion marker paragraphs (``[[toc]]`` -> ``<p>[[toc]]</p>``).
 _TOC_P_RE = re.compile(
     r"<p>\s*\[\[\s*toc\s*\]\]\s*</p>", re.IGNORECASE
 )
@@ -850,7 +821,7 @@ def _scan_headings(
         text = _HEADING_ATTR_BLOCK_RE.sub("", body).strip()
         newline = "\n" if line.endswith("\n") else ""
         # If there were existing attr blocks (like {.unnumbered}), merge them
-        # with the new id into a single Pandoc attribute block so Pandoc
+        # with the new id into a single attribute block so the engine
         # doesn't treat the first block as literal text.
         existing_attrs = [
             blk[1:-1].strip()
@@ -1077,7 +1048,7 @@ def _strip_index_markers(source: str) -> str:
 def _expand_page_breaks(source: str) -> str:
     """Replace ``[[pagebreak]]`` marker lines with raw page-break HTML.
 
-    Runs before Pandoc; the raw ``<div>`` passes through thanks to the
+    Runs before the conversion; the raw ``<div>`` passes through thanks to the
     ``+raw_html`` extension. Markers inside fenced code blocks are left
     untouched.
     """
@@ -1091,7 +1062,7 @@ def _expand_page_breaks(source: str) -> str:
             continue
         stripped = line.rstrip("\n")
         if not in_fence and _PAGEBREAK_MARKER_RE.match(stripped):
-            # Emit as a ```{=html} raw block so Pandoc passes the div
+            # Emit as a ```{=html} raw block so the engine passes the div
             # through verbatim instead of reflowing it.
             out_lines.append(
                 f"\n```{{=html}}\n{PAGE_BREAK_HTML}\n```\n\n"
@@ -1175,12 +1146,12 @@ def _wrap_wide_tables(body: str) -> str:
 def _expand_index_markers(body: str, source: str, lang: str) -> str:
     """Replace TOC / list marker paragraphs in *body* with HTML blocks.
 
-    Pandoc renders a bare ``[[toc]]`` line as ``<p>[[toc]]</p>``. This
+    The engine renders a bare ``[[toc]]`` line as ``<p>[[toc]]</p>``. This
     swaps each such paragraph for the generated navigation block built
     from *source*. Markers with no matching entries become empty.
 
     Args:
-        body: HTML produced by Pandoc.
+        body: HTML produced by the engine.
         source: The original Markdown source (for entry collection).
         lang: Two-letter language tag.
 
@@ -1223,12 +1194,12 @@ def _rasterize_svgs_for_docx(
 ) -> tuple[str, Path | None]:
     """Convert ``![alt](*.svg)`` refs into PNG copies in a temp dir.
 
-    Pandoc's DOCX writer needs ``rsvg-convert`` on PATH to embed SVG
-    images and silently drops them otherwise. Render each referenced
+    The DOCX writer embeds only raster formats (PNG, JPEG, GIF, BMP,
+    TIFF) and refuses a vector image. Render each referenced
     SVG into a high-resolution PNG via Qt's bundled SVG renderer
     (already a dependency through PySide6) and rewrite the source to
     point at the PNG. The caller is responsible for removing the temp
-    directory after Pandoc finishes.
+    directory after the export finishes.
     """
     if base_dir is None or "!" not in source:
         return source, None
@@ -1263,27 +1234,16 @@ def _rasterize_svgs_for_docx(
             # That ValueError was caught by this function's own
             # `except (OSError, RuntimeError, ValueError)` below, which
             # returns the match unchanged. So EVERY SVG in a report was left
-            # as a raw .svg path instead of a rasterised PNG -- and Pandoc's
-            # DOCX writer needs rsvg-convert on PATH to embed SVG and, per
-            # this module's own docstring, "silently drops it otherwise".
-            # A report with an SVG figure exported to Word lost that figure,
-            # with no error anywhere.
+            # as a raw .svg path instead of a rasterised PNG, and an SVG
+            # figure exported to Word was lost with no error anywhere.
             cast(Any, image.save)(str(png_path), "PNG")
         except (OSError, RuntimeError, ValueError):
-            # Unreadable or malformed SVG — leave the reference unchanged
-            # so Pandoc can attempt its own fallback.
+            # Unreadable or malformed SVG — leave the reference unchanged;
+            # the DOCX writer then refuses it by name.
             return match.group(0)
         return f"{prefix}{png_path.as_posix()}{suffix}"
 
     return _SVG_IMG_RE.sub(repl, source), tmp_dir
-
-
-# Pandoc's native OMML (Word) math writer cannot parse ``\tag{}`` — a
-# MathJax-only macro the cross-reference resolver injects to number display
-# equations. Left in, each numbered equation fails to convert and degrades to
-# a raw LaTeX string in the Word document. It is stripped for DOCX only (HTML
-# and PDF render through MathJax, which handles ``\tag``).
-_DOCX_EQ_TAG_RE = re.compile(r"\\tag\{[^}]*\}\s*")
 
 
 def export_docx(
@@ -1292,26 +1252,27 @@ def export_docx(
     base_dir: Path | None = None,
     reference_doc: Path | None = None,
 ) -> None:
-    """Convert Quarto/Pandoc Markdown ``source`` to a ``.docx`` file.
+    """Convert Quarto/Pandoc-flavoured Markdown ``source`` to a ``.docx``.
 
     The pipeline is:
 
     1. ``_expand_quarto_callouts`` — rewrite titled callout fences.
     2. ``_resolve_crossrefs`` — number and link ``@fig-x`` / ``@tbl-x``
-       / ``@eq-x`` / ``@sec-x`` cross-references so they survive Pandoc
-       without a Quarto installation.
-    3. ``pypandoc.convert_text`` — the actual Markdown → DOCX conversion.
+       / ``@eq-x`` / ``@sec-x`` cross-references so they survive the
+       conversion without a Quarto installation.
+    3. ``markdown_to_docx`` (the ``epy_export`` engine) — the actual
+       Markdown → DOCX conversion, citations included.
 
     Args:
         source: Markdown text. Quarto YAML front matter and fenced
             callouts are supported; a linked ``bibliography:`` enables
             citeproc just like the HTML preview.
-        target: Destination ``.docx`` path (written by Pandoc).
+        target: Destination ``.docx`` path.
         base_dir: Directory used to resolve relative image paths.
         reference_doc: Optional Word reference document whose styles
-            (fonts, colors, heading levels) Pandoc will copy into the
-            output.  When ``None`` or when the file does not exist the
-            export proceeds with Pandoc's default styles.
+            (fonts, colors, heading levels) the output uses.  When
+            ``None`` or when the file does not exist the export proceeds
+            with the engine's default styles.
 
     Raises:
         DiagramError: Naming the line of a diagram fence its owner refuses.
@@ -1321,7 +1282,7 @@ def export_docx(
 
     # Word carries no HTML and ignores the component CSS, so each diagram
     # is drawn to an image by its owner and the design components are
-    # rewritten into native Word structures before Pandoc runs.
+    # rewritten into native Word structures before the conversion.
     source_body = strip_front_matter(source)
     prepared = source_body
     diag_tmp: Path | None = Path(
@@ -1342,40 +1303,34 @@ def export_docx(
 
     prepared = _expand_quarto_callouts(prepared)
     prepared = _resolve_crossrefs(prepared, lang=lang)
-    # Strip the MathJax-only \tag{} so numbered equations convert to clean
-    # OMML instead of falling back to a raw LaTeX string in Word.
-    prepared = _DOCX_EQ_TAG_RE.sub("", prepared)
     # Drop preview-only index markers so they do not leak as literal
     # text into the Word document, then materialize page breaks.
     prepared = _strip_index_markers(prepared)
     prepared = _expand_page_breaks(prepared)
     prepared, svg_tmp = _rasterize_svgs_for_docx(prepared, base_dir)
 
-    # tango matches the HTML preview so code chunks keep colored
-    # tokens in Word; the reference-doc supplies the monospace
-    # "Source Code" paragraph style.
-    extra_args = ["--wrap=preserve", "--syntax-highlighting=tango"]
-    # Pass front matter so pandoc sets document title/author in the DOCX.
-    # yaml_metadata_block is disabled globally; metadata must be injected.
-    for _key in ("title", "subtitle", "author", "date"):
-        _val = metadata.get(_key)
-        if _val:
-            extra_args.append(f"--metadata={_key}:{_val}")
-    if base_dir is not None:
-        extra_args.append(f"--resource-path={base_dir}")
-        if svg_tmp is not None:
-            extra_args.append(f"--resource-path={svg_tmp}")
-    extra_args += _bibliography_args(metadata, base_dir)
-    if reference_doc is not None and reference_doc.is_file():
-        extra_args.append(f"--reference-doc={reference_doc}")
+    bibliography, csl = _citation_options(metadata, base_dir)
+    reference = (
+        reference_doc
+        if reference_doc is not None and reference_doc.is_file()
+        else None
+    )
+    docx_metadata = {
+        key: metadata[key]
+        for key in ("title", "subtitle", "author", "date")
+        if metadata.get(key)
+    }
 
     try:
-        pypandoc.convert_text(
+        markdown_to_docx(
             prepared,
-            to="docx",
-            format=PANDOC_FORMAT,
-            outputfile=str(target),
-            extra_args=extra_args,
+            target,
+            bibliography=bibliography,
+            csl=csl,
+            lang=lang,
+            base_dir=base_dir,
+            reference_doc=reference,
+            metadata=docx_metadata,
         )
         # The reference doc ships one fixed page size; honor the
         # front-matter page-size (letter / a4 / legal) in the DOCX too.
@@ -1403,15 +1358,16 @@ def render_markdown(
     continuous: bool = False,
     embed_images: bool = False,
 ) -> str:
-    """Render Quarto/Pandoc Markdown ``source`` to a full HTML page.
+    """Render Quarto/Pandoc-flavoured Markdown ``source`` to an HTML page.
 
     The pipeline is:
 
     1. ``_expand_quarto_callouts`` — rewrite titled callout fences.
     2. ``_resolve_crossrefs`` — number and link ``@fig-x`` / ``@tbl-x``
-       / ``@eq-x`` / ``@sec-x`` cross-references so they survive Pandoc
-       without a Quarto installation.
-    3. ``pypandoc.convert_text`` — the actual Markdown → HTML5 conversion.
+       / ``@eq-x`` / ``@sec-x`` cross-references so they survive the
+       conversion without a Quarto installation.
+    3. ``markdown_to_html`` (the ``epy_export`` engine) — the actual
+       Markdown → HTML5 conversion, citations included.
 
     Args:
         source: Markdown text. Quarto YAML front matter and fenced
@@ -1464,15 +1420,13 @@ def render_markdown(
     prepared = expand_plotly(prepared, static=for_export)
     plotly_flag = has_plotly(prepared)
 
-    extra_args = list(PANDOC_ARGS) + _bibliography_args(
-        metadata, base_dir
-    )
-
-    body = pypandoc.convert_text(
+    bibliography, csl = _citation_options(metadata, base_dir)
+    body = markdown_to_html(
         prepared,
-        to="html5",
-        format=PANDOC_FORMAT,
-        extra_args=extra_args,
+        bibliography=bibliography,
+        csl=csl,
+        lang=lang,
+        section_divs=True,
     )
     body = _expand_index_markers(body, source, lang)
     body = _collapse_page_breaks(body)

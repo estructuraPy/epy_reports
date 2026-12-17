@@ -264,7 +264,7 @@ def test_build_reference_heading_color_falls_back_to_fg(tmp_path: Path):
 class _HidingStyles:
     """Wraps a real Styles collection, hiding a chosen set of names.
 
-    Simulates a Document template (a different Word/Pandoc default) that
+    Simulates a Document template (a different Word default) that
     lacks one of the "nice to have" styles build_reference re-skins --
     proving the try/except KeyError guards actually degrade gracefully
     instead of crashing, since python-docx's OWN default template always

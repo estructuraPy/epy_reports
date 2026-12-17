@@ -38,7 +38,7 @@ Typography note
 ---------------
 The PDFs use the fonts each theme requests **only when those font families
 are installed on the machine doing the render**.  On a PC missing a given
-family, Qt/Pandoc fall back to the nearest available font, so the same
+family, Qt/Word fall back to the nearest available font, so the same
 document may look slightly different across machines.  Layout, colors,
 spacing and structure are theme-defined and stable; only the glyph shapes
 depend on locally available fonts.

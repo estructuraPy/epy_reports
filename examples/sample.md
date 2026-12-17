@@ -18,7 +18,7 @@ The tour covers text formatting in @sec-text, mathematics in
 @sec-code, callouts in @sec-callouts, column layouts in @sec-columns
 and bibliography handling in @sec-citations.
 
-> The same Pandoc render is used for the on-screen preview and for the
+> The same render is used for the on-screen preview and for the
 > PDF, HTML and DOCX exports, so what you see in the preview is what
 > you get on disk.
 
@@ -26,7 +26,7 @@ and bibliography handling in @sec-citations.
 
 Inline emphasis includes **bold**, *italic*, ~~strikethrough~~,
 `inline code`, and links to external resources such as
-[Pandoc](https://pandoc.org). Paragraphs are separated by a blank
+[Markdown](https://commonmark.org). Paragraphs are separated by a blank
 line, exactly as in standard Markdown.
 
 Three list styles are supported:
@@ -111,7 +111,7 @@ geometric backdrop for every formula in @sec-math.
 
 # Code {#sec-code}
 
-Fenced code blocks render with Pandoc's tango syntax highlighter and
+Fenced code blocks render with the tango syntax highlighter and
 preserve indentation:
 
 ```python
@@ -231,9 +231,8 @@ Wind governs for slender structures above 60 m.
 
 # Citations {#sec-citations}
 
-Citations use the Quarto / Pandoc syntax `@key` and are resolved by
-citeproc against the `bibliography:` field declared in the YAML
-header. The famous remark from @box1987empirical applies as much to
+Citations use the Quarto / Pandoc syntax `@key` and are resolved against the
+`bibliography:` field declared in the YAML header. The famous remark from @box1987empirical applies as much to
 empirical models as it does to design formulas: *"All models are
 wrong, but some are useful."* The minimum-shear expression
 [@aci318min] in @eq-avmin is a good example — it is calibrated, not

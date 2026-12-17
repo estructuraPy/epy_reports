@@ -39,7 +39,7 @@ renders bar/scatter charts like this one through WebGL canvases, which:
 - **render correctly** in the live preview and in the HTML export (`Ctrl+Shift+P`)
   — the chart is fully interactive, including the `updatemenus` dropdown;
 - **do not print** through Chromium's `printToPdf` (used for the paginated
-  PDF export) or through Pandoc's DOCX writer — neither has a WebGL
+  PDF export) or through the DOCX writer — neither has a WebGL
   renderer. For those two exports, epy_reports substitutes the fence's
   declared `fallback=` image (`figs/drift.png`, generated once with
   matplotlib) instead of the live chart.
@@ -72,7 +72,7 @@ you can compare them without rendering locally.
 
 Each theme requests a specific set of fonts. Those fonts are applied **only
 when the corresponding families are installed on the machine doing the
-render**. On a PC that is missing a given family, Qt and Pandoc fall back to
+render**. On a PC that is missing a given family, Qt and Word fall back to
 the nearest available font, so the same document can look slightly different
 from one computer to another. Everything else the theme defines — layout,
 colors, spacing, heading hierarchy, callout styling — is stable across

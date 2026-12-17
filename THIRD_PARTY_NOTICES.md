@@ -9,8 +9,11 @@ following third-party components, each governed by its own license.
 | Component | License | Notes |
 |---|---|---|
 | [Qt for Python (PySide6)](https://www.qt.io/qt-for-python) | LGPL-3.0 | Dynamically linked. The frozen distribution keeps the Qt shared libraries as separate files (PyInstaller onedir layout), so they can be replaced as required by the LGPL. Source: <https://code.qt.io/> |
-| [Pandoc](https://github.com/jgm/pandoc) | GPL-2.0-or-later | Distributed as a separate, unmodified executable (`pandoc.exe`) invoked as an external tool — mere aggregation, not a derived work. Source code: <https://github.com/jgm/pandoc> |
-| [pypandoc](https://github.com/JessicaTegner/pypandoc) | MIT | Python wrapper used to call Pandoc. |
+| [markdown-it-py](https://github.com/executablebooks/markdown-it-py) | MIT | Markdown parser of the in-process HTML and Word conversion (through `epy_export`). |
+| [mdit-py-plugins](https://github.com/executablebooks/mdit-py-plugins) | MIT | Footnote and definition-list extensions of that parser. |
+| [linkify-it-py](https://github.com/tsutsu3/linkify-it-py) | MIT | Bare-URL detection for that parser. |
+| [Pygments](https://pygments.org/) | BSD-2-Clause | Syntax highlighting of code blocks (HTML classes and Word colours). |
+| [python-docx](https://github.com/python-openxml/python-docx) | MIT | Writes the exported Word document. |
 | [pypdf](https://github.com/py-pdf/pypdf) | BSD-3-Clause | Reads and rewrites the exported PDF to stamp footers / page numbers. |
 | [ReportLab](https://www.reportlab.com/) | BSD-3-Clause | Draws the footer overlay merged onto each exported PDF page. |
 | [Pillow](https://python-pillow.org/) | MIT-CMU | Build-time only (icon generation); not shipped in the application. |

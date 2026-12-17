@@ -103,7 +103,7 @@ class Report:
             return None
 
     def to_docx(self, path: str | Path) -> Path:
-        """Write a Word document (Pandoc + the theme reference doc)."""
+        """Write a Word document (Markdown engine + theme reference doc)."""
         from epy_reports._core._export._renderer import (
             export_docx,  # noqa: PLC0415
         )

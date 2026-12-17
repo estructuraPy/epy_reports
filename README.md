@@ -18,7 +18,7 @@ no Python toolchain required:
 | Area | What it does |
 |------|--------------|
 | Editor | Multi-tab, drag-and-drop open, `.md` / `.markdown` / `.qmd` |
-| Preview | Live HTML preview via Pandoc (`pypandoc-binary`) |
+| Preview | Live HTML preview from the in-process Markdown engine of `epy_export` |
 | Themes | 9 layout presets — academic, classic, corporate, creative, handwritten, minimal, professional, scientific, technical |
 | References | BibTeX `bibliography:` injection, `@key` picker, `{#sec-/fig-/tbl-/eq-}` cross-refs resolved in preview & exports (Figure 1, Table 1, …) |
 | Snippets | Section / figure / table / equation / code block / callout / two-column block / three-column block — each element gets a short editable Reference ID, separate from its caption |
@@ -95,11 +95,11 @@ HTML (`Ctrl+Shift+P`) and DOCX (`Ctrl+Shift+D`) exports preserve the active them
   used by the live preview, so fonts, heading colours, code backgrounds, and all other
   theme tokens are reproduced faithfully when the file is opened in a browser.
 
-- **DOCX** — Pandoc is invoked with a `--reference-doc` argument pointing to a bundled
+- **DOCX** — the `epy_export` Word writer builds the document on a bundled
   Word template for the active theme (one `.docx` file per theme, stored under
   `_config/_templates/`).  The reference template carries the theme's fonts and
   paragraph styles, so headings and body text match the on-screen layout.  If a
-  template file is missing the export falls back to Pandoc's default styles.
+  template file is missing the export falls back to the writer's default styles.
 
 ## Project layout
 
@@ -129,5 +129,5 @@ The epy_reports **source code** is MIT — see [LICENSE](LICENSE).
 
 The bundled **brand images, layout themes and Word reference templates**
 are proprietary assets of ANM Ingeniería, licensed only for use within
-epy_reports; the bundled Pandoc executable is GPL and Qt is LGPL. See
+epy_reports; Qt is LGPL. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full picture.

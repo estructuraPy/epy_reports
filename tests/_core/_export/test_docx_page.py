@@ -83,3 +83,30 @@ def test_apply_page_size_preserves_other_attributes(tmp_path):
     assert 'w:w="11906"' in text
     assert 'w:h="16838"' in text
     assert 'w:orient="portrait"' in text
+
+
+def _synthetic(tmp_path, section: str):
+    doc = tmp_path / "synthetic.docx"
+    xml = (
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/'
+        'wordprocessingml/2006/main"><w:body>'
+        f"<w:sectPr>{section}</w:sectPr></w:body></w:document>"
+    )
+    with zipfile.ZipFile(doc, "w") as z:
+        z.writestr("word/document.xml", xml)
+    return doc
+
+
+def test_a_section_without_a_page_size_gets_one_before_its_margins(tmp_path):
+    doc = _synthetic(tmp_path, '<w:pgMar w:top="1440" />')
+    apply_page_size(doc, "a4")
+    text = zipfile.ZipFile(doc).read("word/document.xml").decode()
+    assert text.index("<w:pgSz") < text.index("<w:pgMar")
+    assert 'w:w="11906"' in text
+
+
+def test_a_section_without_page_size_or_margins_gets_one_appended(tmp_path):
+    doc = _synthetic(tmp_path, "")
+    apply_page_size(doc, "legal")
+    text = zipfile.ZipFile(doc).read("word/document.xml").decode()
+    assert 'w:h="20160"' in text

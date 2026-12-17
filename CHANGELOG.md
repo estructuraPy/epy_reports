@@ -6,6 +6,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Pandoc and `pypandoc-binary` are gone.** Markdown to HTML and to Word is
+  converted in process by the `epy_export` engine (`markdown_to_html`,
+  `markdown_to_docx` on its door). `render_markdown`, `export_docx`,
+  `Report.to_html` and `Report.to_docx` keep their names and signatures. The
+  PyInstaller spec, the `.deb` builder (no `pandoc` package dependency, no
+  vendored `pypandoc`), the third-party notices and the installer docs no
+  longer mention it; the Markdown engine packages (markdown-it-py,
+  mdit-py-plugins, linkify-it-py, Pygments, python-docx) take its place.
+  Declared differences: citations are formatted by 14 built-in styles
+  (the bundled `.csl` files select the style by name; a custom `.csl` is read
+  only for its citation family: numeric, author-date, author, label, note),
+  list markers in Word are literal text with a hanging indent, equations are
+  converted to Word math by the engine's own LaTeX converter, and an image
+  Word cannot embed (anything but PNG, JPEG, GIF, BMP, TIFF) is a named
+  error instead of being dropped silently.
+
 ### Changed
 
 - **Identities and page formats come from their owner, `epy_docs`.** The nine

@@ -23,12 +23,12 @@ python packaging_tools/make_icon.py   # generates assets_build/epy_reports.ico +
 
 ### Windows
 - Python 3.10+
-- `pip install pyinstaller pypandoc-binary`
+- `pip install pyinstaller markdown-it-py mdit-py-plugins linkify-it-py Pygments python-docx`
 - Inno Setup 6 (see below)
 
 ### Ubuntu
 - Python 3.10+
-- `pip install pypandoc-binary pillow`
+- `pip install pillow`
 - No additional tools needed for the .deb assembler
 
 ---
@@ -121,7 +121,7 @@ python packaging_tools/build_deb.py
 
 Output: `dist/epy-reports_0.4.1_all.deb`
 
-The script is pure Python (stdlib + pypandoc), runs on Windows or Linux.
+The script is pure Python (stdlib only), runs on Windows or Linux.
 
 #### Install on Ubuntu/Debian
 
@@ -140,7 +140,6 @@ the system has an interactive `postinst`.
 |------|---------|
 | `/usr/bin/epy-reports` | Shell launcher (exec python3 → epy_reports._design._ui.app:main) |
 | `/usr/lib/epy-reports/epy_reports/` | epy_reports Python package |
-| `/usr/lib/epy-reports/pypandoc/` | pypandoc pure-Python files |
 | `/usr/share/applications/epy_reports.desktop` | Desktop entry (MimeType registered) |
 | `/usr/share/mime/packages/epy_reports.xml` | MIME definition for `text/x-quarto-markdown` |
 | `/usr/share/icons/hicolor/256x256/apps/epy_reports.png` | App icon |

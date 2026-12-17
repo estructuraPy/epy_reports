@@ -368,8 +368,8 @@ Vea @tbl-materials, @eq-newmark y @sec-method.
 Vea @tbl-shortcuts y @eq-newmark: los enlaces de arriba están activos.
 
 Con una `bibliography:` declarada en el front matter, cite fuentes de la
-misma manera y la lista de referencias se agrega automáticamente (Pandoc
-citeproc):
+misma manera y la lista de referencias se agrega automáticamente (con los
+estilos de cita incorporados):
 
 ```markdown
 Como mostró Newmark [@newmark1959method], el método es incondicionalmente
@@ -546,7 +546,7 @@ Deflexión de servicio dentro de límites.
 | --- | --- | --- |
 | PDF | `Ctrl+P` | Paged.js + Qt (notas al pie de página, márgenes con color de tema) |
 | HTML | `Ctrl+Shift+P` | autónomo, CSS del tema embebido |
-| Word (.docx) | `Ctrl+Shift+D` | Pandoc, documento de referencia por tema |
+| Word (.docx) | `Ctrl+Shift+D` | Escritor Word incorporado, documento de referencia por tema |
 
 : Formatos de exportación. {#tbl-export}
 
@@ -561,7 +561,7 @@ servicios web, CI).
 
 ## Markdown → HTML (sin GUI, sin Qt)
 
-`render_markdown` es Python puro (Pandoc por debajo) y devuelve un
+`render_markdown` es Python puro (sin convertidor externo) y devuelve un
 documento HTML completo y autónomo:
 
 ```python

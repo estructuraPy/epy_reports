@@ -230,7 +230,7 @@ def test_two_col_renders_to_html(qapp):
     dlg.right_edit.setPlainText("Right text")
     md = dlg.build_markdown()
     html = render_markdown(md)
-    # Pandoc emits the outer fence as div.columns, inner fences as div.column.
+    # The outer fence is div.columns, the inner fences are div.column.
     assert 'class="columns"' in html
     assert "Left text" in html
     assert "Right text" in html

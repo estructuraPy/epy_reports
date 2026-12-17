@@ -392,7 +392,7 @@ def test_pdf_export_stays_eager(tmp_path):
 
 
 def test_shim_is_not_gated_on_the_fence_detector(tmp_path):
-    """A pandoc body can carry raw plotly.py fragments (their own inlined
+    """A rendered body can carry raw plotly.py fragments (their own inlined
     bundle) that the ``plotly`` fence flag never sees -- the shim must ship
     regardless, and it must precede the body so the ``window.Plotly`` setter
     trap exists before any fragment assigns it."""

@@ -286,7 +286,7 @@ def test_the_section_is_generated_only_when_there_are_annexes(
 def test_the_section_is_written_before_the_document_is_rendered(
     route: str,
 ) -> None:
-    # It has to be part of the source Pandoc sees, or it has no heading
+    # It has to be part of the source the engine sees, or it has no heading
     # id, no entry in the table of contents and no section number.
     order = _call_order(*PATHS[route])
     assert "append_annex_section" in order, f"{route} skips the section"

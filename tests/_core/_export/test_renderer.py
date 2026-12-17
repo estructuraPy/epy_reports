@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.resources
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -22,7 +23,7 @@ from epy_reports._core._export._renderer import (
     DEFAULT_CSL_STYLE,
     DEFAULT_PAGE_SIZE,
     PAGE_SIZES,
-    _bibliography_args,
+    _citation_options,
     _effective_lang,
     _resolve_crossrefs,
     _resolve_csl,
@@ -342,7 +343,7 @@ def test_section_ref():
 
 
 def test_render_markdown_integration():
-    """Real pypandoc pipeline must resolve the cross-reference."""
+    """The real engine must resolve the cross-reference."""
     src = (
         "---\n"
         "title: Test\n"
@@ -525,28 +526,54 @@ def test_default_is_ieee():
     assert DEFAULT_CSL_STYLE == "ieee"
 
 
-def test_bibliography_args_inject_default_csl(tmp_path: Path):
+def test_citation_options_inject_the_default_style(tmp_path: Path):
     bib = tmp_path / "refs.bib"
     bib.write_text("@misc{a, title={t}}\n", encoding="utf-8")
-    args = _bibliography_args({"bibliography": "refs.bib"}, tmp_path)
-    assert "--citeproc" in args
-    csl_args = [a for a in args if a.startswith("--csl=")]
-    assert csl_args, "default IEEE CSL must be injected when bib is set"
-    assert csl_args[0].endswith("ieee.csl")
+    bibliography, csl = _citation_options(
+        {"bibliography": "refs.bib"}, tmp_path
+    )
+    assert bibliography == bib.resolve() or bibliography == bib
+    assert csl == "ieee", "the default IEEE style must be injected"
 
 
-def test_bibliography_args_respect_yaml_csl(tmp_path: Path):
+def test_citation_options_respect_yaml_csl(tmp_path: Path):
     bib = tmp_path / "refs.bib"
     bib.write_text("@misc{a, title={t}}\n", encoding="utf-8")
-    args = _bibliography_args(
+    _, csl = _citation_options(
         {"bibliography": "refs.bib", "csl": "apa"}, tmp_path
     )
-    csl_args = [a for a in args if a.startswith("--csl=")]
-    assert csl_args and csl_args[0].endswith("apa.csl")
+    assert csl == "apa"
+    _, csl = _citation_options(
+        {"bibliography": "refs.bib", "csl": "chicago"}, tmp_path
+    )
+    assert csl == "chicago-author-date"
 
 
-def test_no_bibliography_no_args(tmp_path: Path):
-    assert _bibliography_args({}, tmp_path) == []
+def test_citation_options_pass_a_custom_csl_as_a_path(tmp_path: Path):
+    bib = tmp_path / "refs.bib"
+    bib.write_text("@misc{a, title={t}}\n", encoding="utf-8")
+    custom = tmp_path / "house.csl"
+    custom.write_text("<style/>", encoding="utf-8")
+    _, csl = _citation_options(
+        {"bibliography": "refs.bib", "csl": "house.csl"}, tmp_path
+    )
+    assert csl == custom.resolve() or csl == custom
+
+
+def test_citation_options_unresolved_csl_uses_the_engine_default(
+    tmp_path: Path,
+):
+    bib = tmp_path / "refs.bib"
+    bib.write_text("@misc{a, title={t}}\n", encoding="utf-8")
+    bibliography, csl = _citation_options(
+        {"bibliography": "refs.bib", "csl": "no-such-style"}, tmp_path
+    )
+    assert bibliography is not None
+    assert csl is None
+
+
+def test_no_bibliography_no_options(tmp_path: Path):
+    assert _citation_options({}, tmp_path) == (None, None)
 
 
 def test_figure_numbering_and_caption():
@@ -800,26 +827,24 @@ SAMPLE_MD = (
 )
 
 
-def _capture_extra_args(md: str, ref: Path | None) -> list[str]:
-    """Run export_docx with a mocked pypandoc and return extra_args."""
-    captured: list[list[str]] = []
+def _capture_docx(
+    md: str,
+    ref: Path | None = None,
+    base_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Run export_docx with a recording engine and return its arguments."""
+    captured: list[dict[str, Any]] = []
 
-    def fake_convert(
-        source,
-        to,
-        format,
-        outputfile,
-        extra_args=None,
-    ):
-        captured.append(list(extra_args or []))
+    def fake_convert(source, target, **options):
+        captured.append({"source": source, "target": target, **options})
 
-    with patch(
-        "epy_reports._core._export._renderer.pypandoc.convert_text",
-        fake_convert,
+    with patch.object(renderer, "markdown_to_docx", fake_convert), patch(
+        "epy_reports._core._export._docx_page.apply_page_size",
     ):
         export_docx(
             md,
             Path("/fake/out.docx"),
+            base_dir=base_dir,
             reference_doc=ref,
         )
 
@@ -832,62 +857,60 @@ def _capture_extra_args(md: str, ref: Path | None) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_reference_doc_appended_when_file_exists(tmp_path: Path):
-    """--reference-doc= is added when reference_doc points to a file."""
+def test_reference_doc_passed_when_file_exists(tmp_path: Path):
+    """The reference document is handed to the engine when it exists."""
     ref = tmp_path / "template.docx"
     ref.write_bytes(b"PK\x03\x04")  # minimal non-empty file
 
-    extra = _capture_extra_args(SAMPLE_MD, ref)
-    ref_args = [a for a in extra if a.startswith("--reference-doc=")]
-    assert len(ref_args) == 1
-    assert ref_args[0] == f"--reference-doc={ref}"
+    assert _capture_docx(SAMPLE_MD, ref)["reference_doc"] == ref
 
 
 def test_reference_doc_omitted_when_none():
-    """--reference-doc= is NOT added when reference_doc is None."""
-    extra = _capture_extra_args(SAMPLE_MD, None)
-    ref_args = [a for a in extra if a.startswith("--reference-doc=")]
-    assert not ref_args
+    """No reference document is passed when reference_doc is None."""
+    assert _capture_docx(SAMPLE_MD, None)["reference_doc"] is None
 
 
 def test_reference_doc_omitted_when_file_missing(tmp_path: Path):
-    """--reference-doc= is NOT added when the path does not exist."""
+    """No reference document is passed when the path does not exist."""
     ghost = tmp_path / "nonexistent.docx"
-    extra = _capture_extra_args(SAMPLE_MD, ghost)
-    ref_args = [a for a in extra if a.startswith("--reference-doc=")]
-    assert not ref_args
+    assert _capture_docx(SAMPLE_MD, ghost)["reference_doc"] is None
 
 
-def test_wrap_preserve_always_present():
-    """--wrap=preserve must always appear in extra_args."""
-    extra = _capture_extra_args(SAMPLE_MD, None)
-    assert "--wrap=preserve" in extra
+def test_front_matter_reaches_the_document_properties():
+    """title/subtitle/author/date become the engine's metadata."""
+    options = _capture_docx(
+        "---\ntitle: T\nsubtitle: S\nauthor: A\ndate: D\n---\n\nBody.\n"
+    )
+    assert options["metadata"] == {
+        "title": "T", "subtitle": "S", "author": "A", "date": "D",
+    }
+    assert "---" not in options["source"]
+
+
+def test_numbered_equations_reach_word_without_a_literal_tag(
+    tmp_path: Path,
+):
+    """A real export turns ``\\tag`` into clean Word math."""
+    out = tmp_path / "eq.docx"
+    export_docx("$$x = 1$$ {#eq-a}\n\nSee @eq-a.\n", out)
+    with zipfile.ZipFile(out) as package:
+        body = package.read("word/document.xml").decode("utf-8")
+    assert "<m:oMath" in body
+    assert "\\tag" not in body
 
 
 # ---------------------------------------------------------------------------
-# Plotly fences — stripped to a fallback image or a note before Pandoc runs.
+# Plotly fences — stripped to a fallback image or a note before conversion.
 # ---------------------------------------------------------------------------
 
 
 def _capture_source(md: str) -> str:
-    """Run export_docx with a mocked pypandoc and return the source text."""
-    captured: list[str] = []
-
-    def fake_convert(source, to, format, outputfile, extra_args=None):
-        captured.append(source)
-
-    with patch(
-        "epy_reports._core._export._renderer.pypandoc.convert_text",
-        fake_convert,
-    ):
-        export_docx(md, Path("/fake/out.docx"))
-
-    assert len(captured) == 1
-    return captured[0]
+    """Run export_docx with a recording engine and return the source text."""
+    return str(_capture_docx(md)["source"])
 
 
 def test_export_docx_strips_plotly_fence_to_fallback_image():
-    """A plotly fence with fallback= becomes a plain image before Pandoc."""
+    """A plotly fence with fallback= becomes a plain image first."""
     md = (
         "# Report\n\n"
         "```{.plotly fallback=figs/drift.png}\n"
@@ -901,7 +924,7 @@ def test_export_docx_strips_plotly_fence_to_fallback_image():
 
 
 def test_export_docx_strips_plotly_fence_without_fallback_to_note():
-    """A fallback-less plotly fence becomes a note paragraph before Pandoc."""
+    """A fallback-less plotly fence becomes a note paragraph first."""
     md = "# Report\n\n```plotly\n" '{"data": [], "layout": {}}\n' "```\n"
     source = _capture_source(md)
     assert "Interactive figure" in source
@@ -909,15 +932,15 @@ def test_export_docx_strips_plotly_fence_without_fallback_to_note():
 
 
 # ---------------------------------------------------------------------------
-# Integration test — real Pandoc conversion with corporate template
+# Integration test — real conversion with the corporate template
 # ---------------------------------------------------------------------------
 
 
 def test_real_export_corporate_template(tmp_path: Path):
-    """Real Pandoc + corporate reference template embeds the theme styles."""
-    # pypandoc-binary is a required dependency of this package and the
-    # reference_docx templates are committed package data, so a missing
-    # one is a packaging defect that must fail here, not be skipped past.
+    """The real engine + corporate reference keeps the theme styles."""
+    # The reference_docx templates are committed package data, so a
+    # missing one is a packaging defect that must fail here, not be
+    # skipped past.
     pkg = importlib.resources.files(
         "epy_reports._config._templates"
     )
@@ -945,7 +968,7 @@ def test_real_export_corporate_template(tmp_path: Path):
 
 
 def test_real_export_no_reference(tmp_path: Path):
-    """Real Pandoc export without reference_doc still works."""
+    """A real export without reference_doc still works."""
     out = tmp_path / "out_plain.docx"
     export_docx(SAMPLE_MD, out)
     assert out.exists()
@@ -1001,15 +1024,14 @@ def test_resolve_csl_missing_bundled_file_returns_none(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# _bibliography_args: a declared bibliography that is not on disk
+# _citation_options: a declared bibliography that is not on disk
 # ---------------------------------------------------------------------------
 
 
-def test_bibliography_args_missing_file_returns_no_args(tmp_path):
-    args = renderer._bibliography_args(
+def test_citation_options_missing_file_returns_nothing(tmp_path):
+    assert renderer._citation_options(
         {"bibliography": "missing.bib"}, tmp_path
-    )
-    assert args == []
+    ) == (None, None)
 
 
 # ---------------------------------------------------------------------------
@@ -1285,21 +1307,16 @@ def test_rasterize_svgs_converts_a_real_svg(qapp, tmp_path):
     Because ``ValueError`` is inside this function's own
     ``except (OSError, RuntimeError, ValueError): return match.group(0)``,
     the failure is swallowed silently: every SVG reference in a report
-    is left as a raw ``.svg`` path instead of a rasterized PNG. Word's
-    Pandoc writer needs ``rsvg-convert`` on PATH to embed SVG directly
-    and silently drops it otherwise (per this module's own docstring),
-    so a real user exporting a report with an SVG figure to DOCX gets
-    that figure SILENTLY DROPPED from the Word document, with no error
-    anywhere. This test documents that CURRENT (wrong) behaviour; a fix
-    to line 1257 (drop the ``b""`` prefix, or omit the format arg) would
-    make this specific assertion start failing, which is the point.
+    is left as a raw ``.svg`` path instead of a rasterized PNG, and the
+    Word writer, which embeds only raster images, would then refuse it.
+    The fix (a plain ``str`` format) is asserted below.
     """
     (tmp_path / "diagram.svg").write_text(_SMALL_SVG, encoding="utf-8")
     source = "![Cap](diagram.svg)\n"
     out_source, tmp_dir = renderer._rasterize_svgs_for_docx(source, tmp_path)
     assert tmp_dir is not None
     assert ".svg" not in out_source, (
-        "the reference still points at the SVG, so Word drops the figure"
+        "the reference still points at the SVG, which Word cannot embed"
     )
     assert list(tmp_dir.glob("*.png")), "nothing was rasterised"
 
@@ -1341,7 +1358,7 @@ def test_rasterize_svgs_missing_file_leaves_reference_unchanged(
     qapp, tmp_path
 ):
     """An svg reference that does not resolve to a real file on disk is
-    left exactly as written (Pandoc gets a chance at its own fallback)."""
+    left exactly as written (the Word writer then names it)."""
     source = "![Cap](does-not-exist.svg)\n"
     out_source, tmp_dir = renderer._rasterize_svgs_for_docx(source, tmp_path)
     assert out_source == source
@@ -1350,7 +1367,7 @@ def test_rasterize_svgs_missing_file_leaves_reference_unchanged(
 
 def test_rasterize_svgs_malformed_svg_is_absorbed(qapp, tmp_path):
     """A file with an .svg extension that is not valid SVG/XML does not
-    crash the export; the reference is left unchanged for Pandoc."""
+    crash the export; the reference is left unchanged."""
     (tmp_path / "broken.svg").write_bytes(b"not actually an svg file")
     source = "![Cap](broken.svg)\n"
     out_source, tmp_dir = renderer._rasterize_svgs_for_docx(source, tmp_path)
@@ -1366,51 +1383,25 @@ def test_rasterize_svgs_malformed_svg_is_absorbed(qapp, tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_export_docx_adds_resource_path_when_base_dir_given(qapp, tmp_path):
-    captured: list[list[str]] = []
-
-    def fake_convert(source, to, format, outputfile, extra_args=None):
-        captured.append(list(extra_args or []))
-        Path(outputfile).write_bytes(b"PK\x03\x04fake")
-
-    with patch(
-        "epy_reports._core._export._renderer.pypandoc.convert_text",
-        fake_convert,
-    ), patch(
-        "epy_reports._core._export._docx_page.apply_page_size",
-    ):
-        export_docx(
-            "# Report\n\nBody.\n",
-            tmp_path / "out.docx",
-            base_dir=tmp_path,
-        )
-
-    assert len(captured) == 1
-    resource_args = [
-        a for a in captured[0] if a.startswith("--resource-path=")
-    ]
-    assert resource_args
-    assert str(tmp_path) in resource_args[0]
+def test_export_docx_passes_the_base_dir_for_images(qapp, tmp_path):
+    options = _capture_docx(
+        "# Report\n\nBody.\n", base_dir=tmp_path
+    )
+    assert options["base_dir"] == tmp_path
 
 
 def test_export_docx_renders_diagrams_and_cleans_up_temp_dirs(
     qapp, tmp_path
 ):
-    """A source with both an SVG image and a diagram fence exercises the
-    resource-path AND diagram-rendering branches, and both temp dirs are
-    removed afterwards (the `finally` cleanup)."""
+    """A source with both an SVG image and a diagram fence rasterises the
+    SVG, draws the diagram, and removes both temp dirs afterwards (the
+    `finally` cleanup)."""
     (tmp_path / "diagram.svg").write_text(_SMALL_SVG, encoding="utf-8")
     source = (
         "# Report\n\n"
         "![Diagram](diagram.svg)\n\n"
         "```mermaid\nflowchart LR\nA-->B\n```\n"
     )
-    captured: list[list[str]] = []
-
-    def fake_convert(source, to, format, outputfile, extra_args=None):
-        captured.append(list(extra_args or []))
-        Path(outputfile).write_bytes(b"PK\x03\x04fake")
-
     recorded_tmp_dirs: list[Path] = []
 
     def fake_expand_images(source, language, folder):
@@ -1418,28 +1409,18 @@ def test_export_docx_renders_diagrams_and_cleans_up_temp_dirs(
         (folder / "diagram_1.png").write_bytes(b"png")
         return source
 
-    with patch(
-        "epy_reports._core._export._renderer.pypandoc.convert_text",
-        fake_convert,
-    ), patch(
-        "epy_reports._core._export._docx_page.apply_page_size",
-    ), patch.object(
+    with patch.object(
         renderer, "expand_owner_diagram_images", fake_expand_images
     ):
-        export_docx(
-            source, tmp_path / "out2.docx", base_dir=tmp_path,
-        )
+        options = _capture_docx(source, base_dir=tmp_path)
 
     assert len(recorded_tmp_dirs) == 1
-    diag_tmp = recorded_tmp_dirs[0]
-    # Both the SVG rasterization temp dir and the diagram temp dir must be
+    # Both the SVG rasterisation temp dir and the diagram temp dir must be
     # gone after export_docx returns (the finally: shutil.rmtree calls).
-    assert not diag_tmp.exists()
-    resource_args = [
-        a for a in captured[0] if a.startswith("--resource-path=")
-    ]
-    # Two --resource-path= entries: base_dir and the SVG rasterization tmp.
-    assert len(resource_args) == 2
+    assert not recorded_tmp_dirs[0].exists()
+    png = re.search(r"\]\(([^)]+\.png)\)", options["source"])
+    assert png is not None, "the SVG was not rewritten to a PNG"
+    assert not Path(png.group(1)).parent.exists()
 
 
 def test_export_docx_drops_the_diagram_folder_when_nothing_was_drawn(
@@ -1452,15 +1433,10 @@ def test_export_docx_drops_the_diagram_folder_when_nothing_was_drawn(
         made.append(folder)
         return source
 
-    with patch(
-        "epy_reports._core._export._renderer.pypandoc.convert_text",
-        lambda *a, outputfile, **k: Path(outputfile).write_bytes(b"PK"),
-    ), patch(
-        "epy_reports._core._export._docx_page.apply_page_size",
-    ), patch.object(
+    with patch.object(
         renderer, "expand_owner_diagram_images", fake_expand_images
     ):
-        export_docx("# Report\n\nBody.\n", tmp_path / "o.docx")
+        _capture_docx("# Report\n\nBody.\n")
 
     assert len(made) == 1
     assert not made[0].exists()
@@ -1513,3 +1489,27 @@ def test_figure_to_markdown_real_fig_expands_to_an_interactive_div():
     out = expand_plotly(figure_to_markdown(fig))
     assert 'class="epy-plotly"' in out
     assert "scatter" in out.lower()
+
+
+def test_strip_code_spans_at_both_ends_leaves_no_empty_text():
+    assert renderer._strip_code_spans("`a` b `c`") == [
+        ("`a`", True),
+        (" b ", False),
+        ("`c`", True),
+    ]
+
+
+def test_a_repeated_colon_figure_caption_is_indexed_once():
+    src = (
+        "```{.plotly fallback=figs/a.png}\n{}\n```\n\n"
+        ": Wind force. {#fig-w}\n\n"
+        ": Wind force. {#fig-w}\n"
+    )
+    entries = collect_index_entries(src)
+    assert [e[2] for e in entries["fig"]] == ["fig-w"]
+
+
+def test_a_repeated_table_caption_is_indexed_once():
+    src = ": A table {#tbl-a}\n\n: A table {#tbl-a}\n"
+    entries = collect_index_entries(src)
+    assert [e[2] for e in entries["tbl"]] == ["tbl-a"]

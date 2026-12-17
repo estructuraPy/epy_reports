@@ -1,12 +1,12 @@
 """Generate per-theme Word reference documents from the epyson themes.
 
-Pandoc's ``docx`` writer copies the named paragraph/character styles, the
-default font and the page geometry from a ``--reference-doc``; it ignores the
-document *body*, so the reference only needs correct **styles**.  This script
-builds one clean reference per bundled theme straight from a fresh
+The ``epy_export`` Word writer takes the named paragraph/character styles,
+the default font and the page geometry from a reference document and
+ignores its *body*, so the reference only needs correct **styles**.  This
+script builds one clean reference per bundled theme straight from a fresh
 ``docx.Document()`` — python-docx's default template already carries every
-style Pandoc maps onto (Normal, Heading 1-9, Title, Subtitle, Caption, Quote,
-…) and ships with **no** header, footer or ``word/media`` image.
+style the writer maps onto (Normal, Heading 1-9, Title, Subtitle, Caption,
+Quote, …; the writer adds the Markdown-specific ones it lacks) and ships with **no** header, footer or ``word/media`` image.
 
 For every theme it re-skins those styles from the :class:`Theme`'s
 ``css_vars`` so the exported Word document carries the same identity as the
@@ -20,7 +20,7 @@ Run from the project root::
 
 It writes ``src/epy_reports/_config/_templates/<theme>.docx``
 for every bundled theme (the build-time dependency ``python-docx`` is not
-required at runtime — Pandoc consumes the generated files).
+needed to *write* the generated files; the export itself reads them).
 """
 
 from __future__ import annotations
@@ -46,9 +46,9 @@ _LETTER_W = Inches(8.5)
 _LETTER_H = Inches(11)
 _MARGIN = Inches(1)
 
-# Heading style name -> (size css var, weight css var). Pandoc maps Markdown
+# Heading style name -> (size css var, weight css var). the writer maps Markdown
 # ``#``..``######`` onto Word "Heading 1".."Heading 6"; "Heading 7"-"9" are
-# left at python-docx defaults (Pandoc never emits past level 6).
+# left at python-docx defaults (the writer never emits past level 6).
 _HEADINGS = {
     "Heading 1": ("h1-size", "h1-weight"),
     "Heading 2": ("h2-size", "h2-weight"),
@@ -102,7 +102,7 @@ def build_reference(theme: Theme, target: Path) -> None:
     """Write a clean, theme-styled reference ``.docx`` for ``theme``.
 
     Starts from a fresh ``Document()`` (default styles, no header/footer, no
-    media) and re-skins the named styles Pandoc copies, so the reference
+    media) and re-skins the named styles the writer uses, so the reference
     reflects the theme without carrying any ANM branding.
     """
     css = theme.css_vars

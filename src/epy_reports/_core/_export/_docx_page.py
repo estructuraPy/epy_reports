@@ -1,11 +1,11 @@
-"""Apply the document's page size to a Pandoc-generated ``.docx``.
+"""Apply the document's page size to a generated ``.docx``.
 
-Pandoc's docx writer takes the page geometry from the reference
-document, which ships in one fixed size — the front-matter
-``page-size:`` (letter / a4 / legal) never reached the Word export and
-an A4 report silently came out Letter. Worse, without a reference doc
-Pandoc emits a ``<w:sectPr>`` with no ``<w:pgSz>`` at all, so the page
-size becomes whatever the *reader's* Word locale defaults to. This
+The Word writer takes the page geometry from the reference document,
+which ships in one fixed size — the front-matter ``page-size:``
+(letter / a4 / legal) never reached the Word export and an A4 report
+silently came out Letter. A section may also carry a ``<w:sectPr>``
+with no ``<w:pgSz>`` at all, so the page size would become whatever
+the *reader's* Word locale defaults to. This
 rewrites the ``<w:pgSz>`` of every section after the conversion —
 inserting one where it is missing — using only the standard library
 (``zipfile`` + regex on ``word/document.xml``); margins are left to the
@@ -46,7 +46,7 @@ def _retag_document(data: bytes, width: int, height: int) -> bytes:
             return match.group(0)
         pg_sz = b'<w:pgSz w:w="%d" w:h="%d" />' % (width, height)
         # Schema order puts pgSz right before pgMar; append at the end
-        # of the section otherwise (pandoc emits nothing after it).
+        # of the section otherwise (the writer emits nothing after it).
         idx = body.find(b"<w:pgMar")
         body = (
             body[:idx] + pg_sz + body[idx:] if idx >= 0

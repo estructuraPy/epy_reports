@@ -127,7 +127,7 @@ def test_reference_doc_returns_none_when_resources_raise(monkeypatch):
 
 
 def test_to_docx_writes_a_real_word_document(tmp_path: Path):
-    """to_docx runs a real Pandoc conversion with the theme reference doc."""
+    """to_docx runs a real conversion with the theme reference doc."""
     out = tmp_path / "out.docx"
     report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
     result = report.to_docx(out)

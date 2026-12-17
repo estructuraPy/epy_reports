@@ -724,7 +724,7 @@ def build_html_document(
     """Assemble the final HTML document around a rendered body.
 
     Args:
-        body: HTML fragment produced by Pandoc.
+        body: HTML fragment produced by the Markdown engine.
         base_dir: Optional directory used as the HTML ``<base>`` URL.
         title: Document title shown in ``<title>``.
         metadata: YAML front matter values. Used to emit a small
@@ -806,7 +806,7 @@ def build_html_document(
         f"{_load_mathjax_script()}\n"
         # The lazy-WebGL shim precedes ANY Plotly assignment (head bundle or
         # a fragment-inlined bundle in the body) and is deliberately NOT
-        # gated on ``plotly`` -- a pandoc body can carry raw plotly.py
+        # gated on ``plotly`` -- a rendered body can carry raw plotly.py
         # fragments with their own inlined bundle that the fence detector
         # never sees. The PDF export prints without scrolling, so it keeps
         # the eager path.

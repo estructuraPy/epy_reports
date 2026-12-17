@@ -81,8 +81,8 @@ DESCRIPTION_LONG = """\
  epy_reports is a desktop Markdown and Quarto (.qmd) editor built with PySide6.
  .
  Features:
-  * Live side-by-side preview rendered by pandoc
-  * Multiple output formats: HTML, PDF (via pandoc), DOCX
+  * Live side-by-side preview rendered in process
+  * Multiple output formats: HTML, PDF, DOCX
   * Epyson theme system (academic, corporate, technical, …)
   * Bibliography / citation support
   * Registers itself as a handler for .md, .markdown, and .qmd files
@@ -97,7 +97,7 @@ DESCRIPTION_LONG = """\
 # virtual environment for the pip-only runtime deps (PEP 668: the
 # system Python on Debian 12+/Ubuntu 23.04+ is externally managed and
 # refuses direct `pip install`).
-DEPENDS = "python3 (>= 3.10), python3-venv, pandoc"
+DEPENDS = "python3 (>= 3.10), python3-venv"
 
 # Repo root: one level above this file (see _read_pyproject_version).
 ROOT = Path(__file__).resolve().parents[1]
@@ -109,11 +109,6 @@ PACKAGING_DIR = Path(__file__).resolve().parent
 
 # Source tree roots
 SRC_PKG = ROOT / "src" / "epy_reports"
-
-# pypandoc location — pure-Python files only (no binaries)
-import pypandoc as _pypandoc
-
-PYPANDOC_SRC = Path(_pypandoc.__file__).parent
 
 # ---------------------------------------------------------------------------
 # ar(5) helper — fixed 60-byte header format
@@ -214,14 +209,15 @@ def _build_control_tar() -> bytes:
             # marked externally-managed, so `pip install` into it fails.
             # Build a dedicated virtual environment for the pip-only
             # runtime dependencies — PySide6 (GUI), pypdf + reportlab
-            # (PDF footer / page-number stamping) and Pillow (grayscale
-            # watermark) — and let the launcher in /usr/bin/epy-reports run
+            # (PDF footer / page-number stamping), Pillow (grayscale
+            # watermark) and the Markdown engine (markdown-it-py,
+            # mdit-py-plugins, linkify-it-py, Pygments, python-docx) — and let the launcher in /usr/bin/epy-reports run
             # from it.
             if [ ! -d "$VENV" ]; then
                 python3 -m venv "$VENV"
             fi
             "$VENV/bin/pip" install --upgrade pip || true
-            "$VENV/bin/pip" install PySide6 pypdf reportlab Pillow
+            "$VENV/bin/pip" install PySide6 pypdf reportlab Pillow markdown-it-py mdit-py-plugins linkify-it-py Pygments python-docx
 
             # Update system MIME database so .qmd type is recognized.
             if command -v update-mime-database >/dev/null 2>&1; then
@@ -308,7 +304,6 @@ def _build_data_tar(png_path: Path) -> bytes:
             "./usr/lib",
             f"./usr/lib/{PKG_NAME}",
             f"./usr/lib/{PKG_NAME}/epy_reports",
-            f"./usr/lib/{PKG_NAME}/pypandoc",
             "./usr/share",
             "./usr/share/applications",
             "./usr/share/mime",
@@ -324,7 +319,7 @@ def _build_data_tar(png_path: Path) -> bytes:
         # Run from the dedicated virtualenv the postinst builds: it holds
         # PySide6/pypdf/reportlab (PEP 668 keeps these out of the system
         # Python).  sys.path is extended with /usr/lib/epy-reports so the
-        # bundled epy_reports package and pypandoc shim are importable on top
+        # bundled epy_reports package is importable on top
         # of the venv's site-packages.
         launcher = textwrap.dedent("""\
             #!/bin/sh
@@ -336,24 +331,6 @@ def _build_data_tar(png_path: Path) -> bytes:
         # epy_reports Python package
         _tar_add_tree(tf, SRC_PKG,
                       f"./usr/lib/{PKG_NAME}/epy_reports")
-
-        # pypandoc — pure-Python only; the pandoc binary is NOT vendored
-        # because on Ubuntu the `pandoc` apt package is already listed in
-        # Depends and is the correct architecture-native binary.
-        for path in sorted(PYPANDOC_SRC.rglob("*")):
-            if "__pycache__" in path.parts or path.suffix == ".pyc":
-                continue
-            # Skip any binary executables (pandoc, pandoc.exe, etc.)
-            if path.is_file() and path.stem in ("pandoc",):
-                continue
-            if path.is_file() and path.suffix in (".exe", ".bin", ".so"):
-                continue
-            rel = path.relative_to(PYPANDOC_SRC)
-            arcname = f"./usr/lib/{PKG_NAME}/pypandoc/{rel}".replace("\\", "/")
-            if path.is_dir():
-                _tar_add_dir(tf, arcname)
-            else:
-                _tar_add_data(tf, arcname, path.read_bytes())
 
         # .desktop file
         desktop = textwrap.dedent(f"""\
