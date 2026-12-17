@@ -194,7 +194,10 @@ def test_each_check_prints_its_own_unit(monkeypatch):
     force = SimpleNamespace(demand=1.0, capacity=2.0, dcr=0.5, unit="kN")
     stress = SimpleNamespace(demand=3.0, capacity=6.0, dcr=0.5, unit="MPa")
     trace = _Trace(
-        [_Step("f", "check", "pass", force), _Step("s", "check", "pass", stress)]
+        [
+            _Step("f", "check", "pass", force),
+            _Step("s", "check", "pass", stress),
+        ]
     )
     fake = _memo(monkeypatch, {"B1": trace})
     analysis_bridge.memo_markdown("t.epyson", **_ARGS)
