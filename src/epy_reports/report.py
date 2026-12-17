@@ -57,6 +57,49 @@ class Report:
             page_format=page_format,
         )
 
+    @classmethod
+    def from_traces(
+        cls,
+        traces_file: str | Path,
+        level: str,
+        *,
+        language: str,
+        unit_system: str,
+        theme: str | None = None,
+        page_format: str = STANDARD_FORMAT,
+    ) -> Report:
+        """Build a report from the calculation traces of ``epy_analysis``.
+
+        Args:
+            traces_file: A ``trazas_<version>.epyson`` file.
+            level: ``basic``, ``expanded`` or ``step_by_step``.
+            language: ``es`` or ``en``.
+            unit_system: The unit system the results are shown in.
+            theme: An identity id; the first one published when left out.
+            page_format: A page format id.
+
+        Returns:
+            A report whose source is the traces at that level; every step
+            carries the citation of its source.
+
+        Raises:
+            ValueError: ``level`` is not a report level.
+            BackendUnavailableError: ``epy_analysis`` cannot be reached.
+        """
+        from epy_reports.epy_suite_connect._adapters.analysis_bridge import (  # noqa: PLC0415
+            trace_markdown,
+        )
+
+        source = trace_markdown(
+            traces_file, level, language=language, unit_system=unit_system
+        )
+        return cls(
+            source,
+            base_dir=Path(traces_file).parent,
+            theme=theme,
+            page_format=page_format,
+        )
+
     def _theme(self):
         """Return the active Theme object, laid out in the page format."""
         from epy_reports._core._export import (
