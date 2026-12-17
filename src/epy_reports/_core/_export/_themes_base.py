@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from epy_export.epy_suite_connect import css_root_block
+
 
 @dataclass(frozen=True)
 class Theme:
@@ -26,10 +28,4 @@ class Theme:
 
     def to_css(self) -> str:
         """Serialise ``css_vars`` as a ``:root { … }`` block."""
-        if not self.css_vars:
-            return ""
-        lines = [":root {"]
-        for name, value in self.css_vars.items():
-            lines.append(f"    --{name}: {value};")
-        lines.append("}")
-        return "\n".join(lines)
+        return css_root_block(self.css_vars)

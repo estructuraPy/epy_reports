@@ -3,26 +3,19 @@
 from __future__ import annotations
 
 import re
-import sys
-from pathlib import Path
 
 import pytest
-from epy_export.epy_suite_connect import ThemeError
+from epy_export.epy_suite_connect import (
+    ThemeError,
+    chrome_blend,
+    identity_colours,
+)
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
 from epy_reports._core._export import _epyson as epyson
 from epy_reports._core._export import _themes as themes
-from epy_reports._core._export._epyson import (
-    _darken,
-    _heading_ramp,
-    _hex_to_rgb,
-    _is_dark,
-    _lighten,
-    _mix,
-    _tonal_variants,
-    qss_for,
-)
+from epy_reports._core._export._epyson import _heading_ramp, qss_for
 from epy_reports._core._export._themes import THEMES
 from epy_reports._core._export._themes_base import Theme
 from epy_reports.epy_suite_connect._adapters import docs_bridge
@@ -34,10 +27,10 @@ def test_heading_ramp_h1_equals_header_color():
     assert ramp["h1-color"] == "#000000"
 
 
-def test_heading_ramp_h6_is_the_deepest_mix():
+def test_heading_ramp_h6_is_the_deepestchrome_blend():
     """h6 sits at t=0.5 — halfway toward the muted color."""
     ramp = _heading_ramp("#000000", "#FFFFFF")
-    assert ramp["h6-color"] == _mix("#000000", "#FFFFFF", 0.5)
+    assert ramp["h6-color"] == chrome_blend("#000000", "#FFFFFF", 0.5)
     assert ramp["h6-color"] == "#7F7F7F"
 
 
@@ -88,109 +81,6 @@ _BAD_HEX_RE = re.compile(r"#[0-9A-Fa-f]{1,5}\b|#[0-9A-Fa-f]{7}\b")
 
 
 # ---------------------------------------------------------------------------
-# Colour-math unit tests
-# ---------------------------------------------------------------------------
-
-
-def test_hex_to_rgb_white():
-    assert _hex_to_rgb("#FFFFFF") == (255, 255, 255)
-
-
-def test_hex_to_rgb_black():
-    assert _hex_to_rgb("#000000") == (0, 0, 0)
-
-
-def test_hex_to_rgb_lower():
-    assert _hex_to_rgb("#ff0000") == (255, 0, 0)
-
-
-def test_mix_zero_returns_c1():
-    assert _mix("#FF0000", "#0000FF", 0.0) == "#FF0000"
-
-
-def test_mix_one_returns_c2():
-    assert _mix("#FF0000", "#0000FF", 1.0) == "#0000FF"
-
-
-def test_mix_half():
-    result = _mix("#000000", "#FFFFFF", 0.5)
-    r, g, b = _hex_to_rgb(result)
-    assert 120 <= r <= 136
-    assert 120 <= g <= 136
-    assert 120 <= b <= 136
-
-
-def test_lighten_black():
-    """Lighten pure black by 50% should yield a mid-grey."""
-    result = _lighten("#000000", 0.5)
-    r, g, b = _hex_to_rgb(result)
-    assert r == g == b
-    assert 120 <= r <= 136
-
-
-def test_darken_white():
-    """Darken pure white by 10% should yield a very light grey."""
-    result = _darken("#FFFFFF", 0.1)
-    r, g, b = _hex_to_rgb(result)
-    assert r == g == b
-    assert 220 <= r <= 235
-
-
-def test_is_dark_black():
-    assert _is_dark("#000000") is True
-
-
-def test_is_dark_white():
-    assert _is_dark("#FFFFFF") is False
-
-
-def test_is_dark_mid_grey():
-    # #888888 linear luminance ≈ 0.533 > 0.5 → not dark
-    assert _is_dark("#888888") is False
-    # #666666 linear luminance ≈ 0.133 < 0.5 → dark
-    assert _is_dark("#666666") is True
-
-
-# ---------------------------------------------------------------------------
-# _tonal_variants — structural sanity
-# ---------------------------------------------------------------------------
-
-
-def test_tonal_variants_light_keys():
-    tv = _tonal_variants("#FFFFFF", "#0066CC", is_dark_theme=False)
-    expected = {
-        "bg_toolbar", "bg_statusbar", "bg_panel",
-        "bg_menu", "accent_soft", "accent_strong", "scrollbar_handle",
-    }
-    assert set(tv.keys()) == expected
-
-
-def test_tonal_variants_all_hex():
-    tv = _tonal_variants("#FFFFFF", "#0066CC", is_dark_theme=False)
-    for key, val in tv.items():
-        assert re.fullmatch(r"#[0-9A-Fa-f]{6}", val), (
-            f"{key}={val!r} is not a valid 6-digit hex"
-        )
-
-
-def test_tonal_variants_toolbar_darker_on_light():
-    """Toolbar should be darker than the window bg on light themes."""
-    tv = _tonal_variants("#FFFFFF", "#0066CC", is_dark_theme=False)
-    r_win = 255
-    r_tb, _, _ = _hex_to_rgb(tv["bg_toolbar"])
-    assert r_tb < r_win, "toolbar should be darker than window on light"
-
-
-def test_tonal_variants_toolbar_lighter_on_dark():
-    """Toolbar should be lighter than the window bg on dark themes."""
-    dark_bg = "#1E1E1E"
-    tv = _tonal_variants(dark_bg, "#569CD6", is_dark_theme=True)
-    r_win, _, _ = _hex_to_rgb(dark_bg)
-    r_tb, _, _ = _hex_to_rgb(tv["bg_toolbar"])
-    assert r_tb > r_win, "toolbar should be lighter than window on dark"
-
-
-# ---------------------------------------------------------------------------
 # qss_for — all 9 themes
 # ---------------------------------------------------------------------------
 
@@ -225,7 +115,7 @@ def test_qss_contains_theme_colors(theme_id: str):
     window = theme.qt_palette.get("Window", "#FFFFFF")
     text = theme.qt_palette.get("WindowText", "#000000")
     highlight = theme.qt_palette.get("Highlight", "#0066CC")
-    subtle = _mix(text, window, 0.94)
+    subtle = chrome_blend(text, window, 0.94)
 
     assert highlight.upper() in qss.upper(), (
         f"accent {highlight!r} not found in QSS for {theme_id!r}"
@@ -270,34 +160,8 @@ def qapp():
     return _app
 
 
-def test_rgb_to_hex():
-    """An rgb triplet becomes an uppercase #RRGGBB string."""
-    assert epyson._rgb_to_hex([255, 0, 16]) == "#FF0010"
 
 
-def test_hex_to_rgb_round_trip():
-    """hex → rgb → hex is stable."""
-    assert epyson._rgb_to_hex(list(epyson._hex_to_rgb("#1A2B3C"))) == (
-        "#1A2B3C"
-    )
-
-
-
-
-
-
-def test_mix_endpoints():
-    """``t=0`` returns the source, ``t=1`` returns the target."""
-    assert epyson._mix("#000000", "#FFFFFF", 0.0) == "#000000"
-    assert epyson._mix("#000000", "#FFFFFF", 1.0) == "#FFFFFF"
-
-
-def test_is_dark_and_contrast_text():
-    """Luminance drives is_dark and the contrasting text colour."""
-    assert epyson._is_dark("#000000")
-    assert not epyson._is_dark("#FFFFFF")
-    assert epyson._contrast_text("#FFFFFF") == "#000000"
-    assert epyson._contrast_text("#000000") == "#FFFFFF"
 
 
 
@@ -312,17 +176,6 @@ def test_qss_for_produces_stylesheet(qapp):
 def test_apply_palette_runs(qapp):
     """Applying a palette to the app does not raise."""
     epyson.apply_palette(qapp, themes.get(themes.first_id()))
-
-
-def test_tonal_variants_dark_vs_light():
-    """The tonal variant helper returns the documented keys both ways."""
-    light = epyson._tonal_variants("#FFFFFF", "#2A76DD", is_dark_theme=False)
-    dark = epyson._tonal_variants("#101010", "#2A76DD", is_dark_theme=True)
-    for d in (light, dark):
-        assert set(d) >= {
-            "bg_toolbar", "bg_statusbar", "bg_panel", "bg_menu",
-            "accent_soft", "accent_strong", "scrollbar_handle",
-        }
 
 
 @pytest.fixture
@@ -372,45 +225,6 @@ def test_user_themes_dir_falls_back_when_qt_unavailable(monkeypatch):
     assert path.parts[-2:] == ("epy_reports", "themes")
 
 
-def test_fallback_config_root_windows_uses_appdata(monkeypatch):
-    """Windows: APPDATA is used verbatim when set."""
-    monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setenv("APPDATA", r"C:\Users\test\AppData\Roaming")
-    assert epyson._fallback_config_root() == r"C:\Users\test\AppData\Roaming"
-
-
-def test_fallback_config_root_windows_without_appdata(monkeypatch):
-    """Windows: missing APPDATA falls back to ~/AppData/Roaming."""
-    monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.delenv("APPDATA", raising=False)
-    expected = str(Path.home() / "AppData" / "Roaming")
-    assert epyson._fallback_config_root() == expected
-
-
-def test_fallback_config_root_macos(monkeypatch):
-    """macOS: Library/Application Support under the home directory."""
-    monkeypatch.setattr(sys, "platform", "darwin")
-    expected = str(
-        Path.home() / "Library" / "Application Support"
-    )
-    assert epyson._fallback_config_root() == expected
-
-
-def test_fallback_config_root_linux_uses_xdg(monkeypatch):
-    """Linux: XDG_CONFIG_HOME is used verbatim when set."""
-    monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setenv("XDG_CONFIG_HOME", "/home/test/.config-custom")
-    assert epyson._fallback_config_root() == "/home/test/.config-custom"
-
-
-def test_fallback_config_root_linux_without_xdg(monkeypatch):
-    """Linux: missing XDG_CONFIG_HOME falls back to ~/.config."""
-    monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
-    expected = str(Path.home() / ".config")
-    assert epyson._fallback_config_root() == expected
-
-
 def test_apply_palette_falls_back_when_variable_font_unavailable(
     qapp, monkeypatch,
 ):
@@ -445,7 +259,7 @@ def test_apply_palette_skips_an_unknown_palette_role(qapp):
 def _user_values():
     """Return the arguments of ``save_user_theme`` for a plain theme."""
     first = docs_bridge.list_layouts()[0]
-    base = epyson.identity_colors(docs_bridge.load_identity(first).layout)
+    base = identity_colours(docs_bridge.load_identity(first).layout)
     colours = {
         "primary": "#00217e", "accent": "#0969da", "surface": "#ffffff",
         "surface_alt": "#f5f5f5", "text": "#1a1a1a", "muted": "#606060",

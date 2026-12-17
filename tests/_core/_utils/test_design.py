@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
+from epy_export.epy_suite_connect import ThemeDeclarationError
+
 from epy_reports._core._export import _themes as themes
 from epy_reports._core._export._themes_base import Theme
 from epy_reports._core._utils._design import (
@@ -9,6 +12,7 @@ from epy_reports._core._utils._design import (
     DESIGN_BLOCKS,
     DISCLOSURE_KINDS,
     DISCLOSURE_PRESETS,
+    DesignBlockError,
     design_block,
     design_css,
     disclosure_block,
@@ -40,9 +44,9 @@ def test_every_block_has_label_skeleton_and_token():
         assert token in skeleton
 
 
-def test_design_block_unknown_falls_back_to_card():
-    skeleton, _ = design_block("does-not-exist")
-    assert ".card" in skeleton
+def test_an_unknown_design_block_is_refused_by_name():
+    with pytest.raises(DesignBlockError, match="does-not-exist"):
+        design_block("does-not-exist")
 
 
 def test_design_css_defines_component_selectors():
@@ -81,9 +85,8 @@ def test_disclosure_presets_render_a_disclosure_block():
         skeleton, token = disclosure_block(kind)
         assert "{.disclosure}" in skeleton
         assert token in skeleton
-    # Unknown kinds fall back to the AI-use disclosure.
-    skeleton, _ = disclosure_block("nope")
-    assert "{.disclosure}" in skeleton
+    with pytest.raises(DesignBlockError, match="nope"):
+        disclosure_block("nope")
 
 
 _THEME = Theme(
@@ -98,6 +101,12 @@ _THEME = Theme(
         "border": "#d0d0d0",
         "bg-soft": "#f3f3f3",
         "font-family-headings": "Georgia",
+        "callout-tip-border": "#1a7f37",
+        "callout-tip-bg": "#dafbe1",
+        "callout-caution-border": "#d1242f",
+        "callout-caution-bg": "#ffebe9",
+        "callout-warning-border": "#bf8700",
+        "callout-warning-bg": "#fff8c5",
     },
 )
 
@@ -122,12 +131,11 @@ def test_design_css_no_scope_bare_selectors():
     assert "\n.card {" in css
 
 
-def test_design_css_falls_back_to_defaults():
-    """A theme with no css_vars still produces valid CSS via defaults."""
+def test_design_css_refuses_a_theme_that_declares_no_background():
+    """A theme that leaves out a value the components need is refused."""
     bare = Theme("b", "B", {}, {})
-    css = design_css(bare)
-    assert ".card {" in css
-    assert "#2a76dd" in css  # default primary
+    with pytest.raises(ThemeDeclarationError, match="'b'.*'bg'"):
+        design_css(bare)
 
 
 def test_document_css_includes_epy_aliases():

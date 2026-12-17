@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from epy_export.epy_suite_connect import UserTheme, theme_palette
+from epy_export.epy_suite_connect import UserTheme, stored_palette
 
 from epy_reports._core._export import _themes as themes
 
@@ -52,10 +52,7 @@ class ReportsThemeStore:
 
     def palette(self, theme_id: str) -> dict[str, str]:
         """Return the eight colours of ``theme_id``."""
-        stored = self.stored(theme_id)
-        if stored is not None:
-            return dict(stored.palette)
-        return dict(theme_palette(theme_id))
+        return stored_palette(self.stored(theme_id), theme_id)
 
     def document_layout(self, theme_id: str) -> str:
         """Return the identity ``theme_id`` carries.
