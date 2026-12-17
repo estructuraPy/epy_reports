@@ -89,36 +89,32 @@ def test_to_html_continuous_false_keeps_page_structure(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
-def test_reference_doc_resolves_a_bundled_theme_template():
-    """A real theme id resolves to its bundled .docx reference file."""
+def test_reference_doc_resolves_the_owners_template_for_a_theme():
+    """A real theme id resolves to the Word reference ePy Docs publishes."""
     report = Report(SAMPLE_MD, theme="corporate")
     ref = report._reference_doc()
     assert ref is not None
     assert ref.is_file()
-    assert ref.name == "corporate.docx"
+    assert ref.name == "docx_corporate.docx"
 
 
-def test_reference_doc_returns_none_for_unknown_theme_id():
-    """A theme id with no matching .docx resource returns None."""
+def test_reference_doc_returns_none_for_a_theme_the_owner_does_not_declare():
+    """A theme id with no ``docx_<theme>`` asset returns None."""
     report = Report(SAMPLE_MD, theme="not-a-real-theme")
     assert report._reference_doc() is None
 
 
-def test_reference_doc_returns_none_when_resources_raise(monkeypatch):
-    """A resource-lookup failure is absorbed rather than propagated.
+def test_reference_doc_refuses_when_epy_docs_is_unreachable(monkeypatch):
+    """No fallback: without the owner the template cannot be resolved."""
+    from epy_reports.epy_suite_connect._adapters import docs_bridge
 
-    Simulates a broken/frozen install (missing package data) by making
-    importlib.resources.files raise; _reference_doc must degrade to None
-    like any other "no template available" case, not crash the export.
-    """
-    import importlib.resources
+    def _absent(module: str, *, why: str) -> object:
+        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
 
-    def _raise(*args, **kwargs):
-        raise ModuleNotFoundError("resource package missing")
-
-    monkeypatch.setattr(importlib.resources, "files", _raise)
+    monkeypatch.setattr(docs_bridge, "load_backend", _absent)
     report = Report(SAMPLE_MD, theme="corporate")
-    assert report._reference_doc() is None
+    with pytest.raises(docs_bridge.BridgeUnavailableError):
+        report._reference_doc()
 
 
 # ---------------------------------------------------------------------------

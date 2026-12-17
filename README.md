@@ -95,11 +95,11 @@ HTML (`Ctrl+Shift+P`) and DOCX (`Ctrl+Shift+D`) exports preserve the active them
   used by the live preview, so fonts, heading colours, code backgrounds, and all other
   theme tokens are reproduced faithfully when the file is opened in a browser.
 
-- **DOCX** — the `epy_export` Word writer builds the document on a bundled
-  Word template for the active theme (one `.docx` file per theme, stored under
-  `_config/_templates/`).  The reference template carries the theme's fonts and
-  paragraph styles, so headings and body text match the on-screen layout.  If a
-  template file is missing the export falls back to the writer's default styles.
+- **DOCX** — the `epy_export` Word writer builds the document on the Word reference
+  template that ePy Docs, the owner of the templates and of the 14 citation styles,
+  publishes for the active theme (resolved through `epy_docs.epy_suite_connect`; this
+  package keeps no copy). When the owner declares no template for a theme, the export
+  uses the writer's default styles.
 
 ## Project layout
 
@@ -109,10 +109,9 @@ src/epy_reports/
 ├── report.py            ← Report (the single public API module)
 ├── py.typed
 ├── _config/             ← .epyson catalogs + declared assets
-│   ├── _citations/      ← CSL styles
 │   ├── _layouts/        ← layout themes (*.epyson)
 │   ├── _media/          ← branding and screenshots
-│   ├── _templates/      ← Word reference templates, style.css, demo documents
+│   ├── _templates/      ← style.css, demo documents
 │   └── _vendor/         ← bundled JS libraries
 ├── _core/
 │   ├── _export/         ← renderer, templates, themes, bib, snippets, diagrams, PDF/DOCX export

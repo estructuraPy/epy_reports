@@ -396,3 +396,32 @@ def test_an_ambiguous_source_is_refused_with_the_owners_message():
 def test_a_source_that_opens_as_no_kind_is_refused():
     with pytest.raises(ValueError, match="opens as no diagram kind"):
         docs_bridge.diagram_kind_of("nonsense\n  A --> B")
+
+
+def test_docs_asset_resolves_an_owner_asset_by_id() -> None:
+    path = docs_bridge.docs_asset("csl_ieee")
+    assert path.is_file()
+    assert path.suffix == ".csl"
+
+
+def test_docx_reference_is_the_owners_for_a_known_layout() -> None:
+    path = docs_bridge.docx_reference("corporate")
+    assert path is not None
+    assert path.name == "docx_corporate.docx"
+
+
+def test_docx_reference_is_none_for_a_layout_without_one() -> None:
+    assert docs_bridge.docx_reference("no-such-layout") is None
+
+
+def test_the_owner_assets_refuse_by_name_when_epy_docs_is_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _absent(module: str, *, why: str) -> object:
+        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
+
+    monkeypatch.setattr(docs_bridge, "load_backend", _absent)
+    with pytest.raises(docs_bridge.BridgeUnavailableError, match="epy_docs"):
+        docs_bridge.docs_asset("csl_ieee")
+    with pytest.raises(docs_bridge.BridgeUnavailableError, match="epy_docs"):
+        docs_bridge.docx_reference("corporate")

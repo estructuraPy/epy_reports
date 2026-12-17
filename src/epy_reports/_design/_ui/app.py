@@ -70,6 +70,7 @@ from epy_reports._design._ui.xref_dialog import kind_plural
 from epy_reports.epy_suite_connect._adapters.docs_bridge import (
     STANDARD_FORMAT,
     applicable_page_formats,
+    docx_reference,
     epy_docs_available,
 )
 
@@ -1411,34 +1412,19 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
     # ----------------------------------------------- export helpers
 
     def _resolve_reference_doc(self, theme_id: str) -> Path | None:
-        """Return the bundled DOCX reference template for ``theme_id``.
-
-        Resolves via ``importlib.resources`` so it works both from a
-        source install and from a frozen PyInstaller build.  Returns
-        ``None`` when the asset is missing so the caller can fall back
-        to a default export.
+        """Return the Word reference ePy Docs publishes for ``theme_id``.
 
         Args:
             theme_id: Theme identifier, e.g. ``"corporate"``.
 
         Returns:
-            Resolved :class:`~pathlib.Path` to the ``.docx`` template,
-            or ``None`` if the file cannot be found.
+            The path of ``docx_<theme_id>``, or ``None`` when the owner
+            declares no Word reference for the theme.
+
+        Raises:
+            BridgeUnavailableError: ePy Docs cannot be reached.
         """
-        try:
-            pkg = importlib.resources.files(
-                "epy_reports._config._templates"
-            )
-            ref = pkg / f"{theme_id}.docx"
-            # Materialise the resource as a real path (works for both
-            # installed and frozen builds; raises FileNotFoundError when
-            # the file is absent inside the zip/bundle).
-            with importlib.resources.as_file(ref) as p:
-                if p.is_file():
-                    return p
-        except (FileNotFoundError, TypeError, ModuleNotFoundError):
-            pass
-        return None
+        return docx_reference(theme_id)
 
     def _export_docx(self) -> None:
         """Save the current document as a Word (.docx) file."""
@@ -1462,10 +1448,10 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                 target = target.with_suffix(".docx")
             text = tab.editor.toPlainText()
             base_dir = tab.path.parent if tab.path is not None else None
-            reference_doc = self._resolve_reference_doc(
-                self._current_theme.id
-            )
             try:
+                reference_doc = self._resolve_reference_doc(
+                    self._current_theme.id
+                )
                 export_docx(
                     text, target, base_dir=base_dir,
                     reference_doc=reference_doc,

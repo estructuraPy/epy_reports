@@ -30,8 +30,6 @@ The following bundled assets are Copyright (c) 2026
   ANM Ingeniería / estructuraPy brand images.
 - `src/epy_reports/_config/_layouts/*.epyson` — layout theme
   definitions.
-- `src/epy_reports/_config/_templates/*.docx` — Word reference
-  (style) templates.
 - `packaging_tools/assets_build/` — source images for the
   application icon.
 

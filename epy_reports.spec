@@ -38,10 +38,9 @@ hiddenimports += collect_submodules("markdown_it")
 hiddenimports += collect_submodules("mdit_py_plugins")
 hiddenimports += collect_submodules("linkify_it")
 hiddenimports += collect_submodules("pygments")
-# importlib.resources.files("epy_reports._config._citations") imports
+# importlib.resources.files("epy_reports._config._media") imports
 # these packages dynamically; PyInstaller cannot detect that statically.
 hiddenimports += [
-    "epy_reports._config._citations",
     "epy_reports._config._media",
     "epy_reports._config._templates",
     "epy_reports._config._vendor",

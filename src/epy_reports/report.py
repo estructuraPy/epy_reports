@@ -7,7 +7,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from epy_reports.epy_suite_connect._adapters.docs_bridge import STANDARD_FORMAT
+from epy_reports.epy_suite_connect._adapters.docs_bridge import (
+    STANDARD_FORMAT,
+    docx_reference,
+)
 
 
 def _first_theme_id() -> str:
@@ -90,17 +93,16 @@ class Report:
         return out
 
     def _reference_doc(self) -> Path | None:
-        """Resolve the bundled Word reference doc for the active theme."""
-        from importlib import resources  # noqa: PLC0415
+        """Resolve the Word reference doc ePy Docs publishes for the theme.
 
-        try:
-            anchor = resources.files(
-                "epy_reports._config._templates"
-            ).joinpath(f"{self.theme_id}.docx")
-            with resources.as_file(anchor) as p:
-                return Path(p) if Path(p).is_file() else None
-        except (FileNotFoundError, ModuleNotFoundError, OSError):
-            return None
+        Returns:
+            The path of ``docx_<theme>``, or ``None`` when the owner
+            declares no Word reference for this theme.
+
+        Raises:
+            BridgeUnavailableError: ePy Docs cannot be reached.
+        """
+        return docx_reference(self.theme_id)
 
     def to_docx(self, path: str | Path) -> Path:
         """Write a Word document (Markdown engine + theme reference doc)."""

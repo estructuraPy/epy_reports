@@ -1046,14 +1046,38 @@ def test_new_bib_entry_dialog_cancelled_appends_nothing(window, tmp_path):
     assert bib_file.read_text(encoding="utf-8") == "@misc{a, title={A}}\n"
 
 
-def test_resolve_reference_doc_returns_none_on_lookup_failure(
+def test_resolve_reference_doc_refuses_when_epy_docs_is_unreachable(
     window, monkeypatch
 ):
-    monkeypatch.setattr(
-        importlib.resources, "files",
-        lambda *a, **k: (_ for _ in ()).throw(ModuleNotFoundError("x")),
-    )
-    assert window._resolve_reference_doc("corporate") is None
+    from epy_reports.epy_suite_connect._adapters import docs_bridge
+
+    def _absent(module: str, *, why: str) -> object:
+        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
+
+    monkeypatch.setattr(docs_bridge, "load_backend", _absent)
+    with pytest.raises(docs_bridge.BridgeUnavailableError):
+        window._resolve_reference_doc("corporate")
+
+
+def test_export_docx_reports_an_unreachable_epy_docs(
+    window, tmp_path, monkeypatch
+):
+    from epy_reports.epy_suite_connect._adapters import docs_bridge
+
+    def _absent(module: str, *, why: str) -> object:
+        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
+
+    monkeypatch.setattr(docs_bridge, "load_backend", _absent)
+    tab = window._new_tab()
+    tab.editor.setPlainText("# Doc\n")
+    target = tmp_path / "out.docx"
+    with patch.object(
+        app_mod.QFileDialog, "getSaveFileName",
+        return_value=(str(target), ""),
+    ), patch.object(app_mod.QMessageBox, "critical") as critical:
+        window._export_docx()
+    critical.assert_called_once()
+    assert not target.exists()
 
 
 # ---------------------------------------------------------------------------
@@ -3272,3 +3296,226 @@ def test_closing_the_window_leaves_no_preview_directory(window, qapp):
     assert window.close()
     qapp.processEvents()
     assert not folder.exists()
+
+
+# ---------------------------------------------------------------------------
+# Branch coverage of the window: absent pieces and non-document tabs
+# ---------------------------------------------------------------------------
+
+
+def test_per_tab_loops_skip_a_tab_that_is_not_a_document(window):
+    from PySide6.QtWidgets import QWidget
+
+    extra = QWidget()
+    index = window.tabs.addTab(extra, "plain")
+    try:
+        window._retranslate_ui()
+        window._refresh_document_theme()
+        window._apply_paged(True)
+    finally:
+        window.tabs.removeTab(index)
+        extra.deleteLater()
+
+
+def test_sync_language_menu_ignores_a_language_without_an_action(
+    window, monkeypatch
+):
+    monkeypatch.setattr(i18n, "current_language", lambda: "zz")
+    window._sync_language_menu()
+
+
+def test_apply_theme_without_a_running_application_skips_the_palette(
+    window, monkeypatch
+):
+    class _NoApplication:
+        @staticmethod
+        def instance():
+            return None
+
+    monkeypatch.setattr(app_mod, "QApplication", _NoApplication)
+    window._apply_theme(window._current_theme.id, persist=False)
+    assert window._current_theme is not None
+
+
+def test_design_block_picker_accepted_with_no_kind_inserts_nothing(
+    window, monkeypatch
+):
+    from epy_reports._design._ui import design_block_dialog as dbd
+
+    calls: list[tuple] = []
+    monkeypatch.setattr(
+        window,
+        "_on_active_tab",
+        lambda name, *args: calls.append((name, args)),
+    )
+    monkeypatch.setattr(
+        dbd.DesignBlockDialog, "exec",
+        lambda self: QDialog.DialogCode.Accepted,
+    )
+    monkeypatch.setattr(
+        dbd.DesignBlockDialog, "selected_kind", lambda self: ""
+    )
+    window._open_design_block_picker()
+    assert calls == []
+
+
+def test_edit_document_properties_without_changes_keeps_the_buffer(window):
+    tab = window._new_tab()
+    tab.set_initial_text("# Doc\n")
+
+    class _FakeDialog:
+        def __init__(self, *a, **k):
+            pass
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+        def updates(self):
+            return []
+
+    with patch(
+        "epy_reports._design._ui.document_properties_dialog"
+        ".DocumentPropertiesDialog",
+        _FakeDialog,
+    ):
+        window._edit_document_properties()
+    assert tab.editor.toPlainText() == "# Doc\n"
+
+
+def test_build_assistant_without_a_view_menu_adds_no_toggle(
+    window, monkeypatch
+):
+    from PySide6.QtWidgets import QWidget
+
+    from epy_reports.epy_suite_connect._studio import assistant
+
+    monkeypatch.setattr(assistant, "available", lambda: True)
+    monkeypatch.setattr(
+        assistant, "create_panel", lambda **options: QWidget()
+    )
+    monkeypatch.delattr(window, "view_menu")
+    window._build_assistant()
+    window.removeDockWidget(window.assistant_dock)
+    window.assistant_dock.deleteLater()
+
+
+def test_current_tab_change_without_a_references_menu_is_quiet(
+    window, monkeypatch
+):
+    monkeypatch.delattr(window, "references_menu")
+    window._on_current_changed(0)
+
+
+def test_guide_step_beyond_the_known_ones_only_moves_the_guide(window):
+    window._go_to_guide_step(5)
+
+
+def test_focus_active_editor_ignores_a_tab_without_an_editor(
+    window, monkeypatch
+):
+    monkeypatch.setattr(window.tabs, "currentWidget", lambda: object())
+    window._focus_active_editor()
+
+
+def test_reload_a_clean_tab_does_not_ask(window, tmp_path):
+    doc = tmp_path / "clean.md"
+    doc.write_text("# Clean\n", encoding="utf-8")
+    window.open_path(doc)
+    tab = window._current_tab()
+    with patch.object(
+        app_mod.QMessageBox, "question",
+        side_effect=AssertionError("a clean tab must not ask"),
+    ):
+        window._reload_current()
+    assert tab.path == doc
+
+
+def test_close_current_tab_with_no_tab_is_a_noop(window, monkeypatch):
+    monkeypatch.setattr(window.tabs, "currentIndex", lambda: -1)
+    window._close_current_tab()
+    assert window.tabs.count() == 1
+
+
+def test_window_without_a_branding_pixmap_keeps_the_default_icon(
+    qapp, monkeypatch
+):
+    from PySide6.QtGui import QPixmap
+
+    monkeypatch.setattr(app_mod, "QSettings", _ScratchSettings)
+    monkeypatch.setattr(
+        app_mod, "_load_branding_pixmap", lambda name: QPixmap()
+    )
+    win = MarkdownWindow()
+    try:
+        assert win.tabs.count() == 1
+    finally:
+        _teardown_window(win, qapp)
+
+
+def test_run_gui_without_a_branding_pixmap_sets_no_icon(monkeypatch):
+    from PySide6.QtGui import QPixmap
+
+    icons: list[object] = []
+
+    class _FakeApp:
+        def __init__(self, argv):
+            pass
+
+        def setWindowIcon(self, icon):  # noqa: N802 - Qt API name
+            icons.append(icon)
+
+        def setStyleSheet(self, sheet):  # noqa: N802 - Qt API name
+            pass
+
+        def exec(self):
+            return 7
+
+    class _FakeWindow:
+        def show(self):
+            pass
+
+    monkeypatch.setattr(app_mod, "QApplication", _FakeApp)
+    monkeypatch.setattr(app_mod, "MarkdownWindow", _FakeWindow)
+    monkeypatch.setattr(
+        app_mod, "_load_branding_pixmap", lambda name: QPixmap()
+    )
+    assert app_mod._run_gui([]) == 7
+    assert icons == []
+
+
+def test_the_spanish_manual_keeps_the_english_screenshot_without_a_variant(
+    monkeypatch,
+):
+    real_files = importlib.resources.files
+
+    class _Entry:
+        def __init__(self, name):
+            self._name = name
+
+        def is_file(self):
+            return False
+
+        def __str__(self):
+            return self._name
+
+    class _Root:
+        def joinpath(self, name):
+            return _Entry(name)
+
+    def _files(package):
+        if package == "epy_reports._config._media":
+            return _Root()
+        return real_files(package)
+
+    monkeypatch.setattr(importlib.resources, "files", _files)
+    text = app_mod._load_manual_text("welcome_es.md")
+    assert "__SHOT_EDITOR__" not in text
+
+
+def test_the_module_run_as_a_script_dispatches_the_command_line(monkeypatch):
+    import runpy
+
+    monkeypatch.setattr(sys, "argv", ["epy_reports", "--help"])
+    with pytest.raises(SystemExit) as raised:
+        runpy.run_path(str(Path(app_mod.__file__)), run_name="__main__")
+    assert raised.value.code == 0

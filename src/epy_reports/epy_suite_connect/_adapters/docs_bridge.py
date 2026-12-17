@@ -148,6 +148,50 @@ def load_identity(layout_id: str) -> LayoutIdentity:
     return read_identity(door, layout_id, LayoutIdentity, FontFiles)
 
 
+def docs_asset(asset_id: str) -> Path:
+    """Return one bundled asset of ePy Docs, resolved by id and hash-verified.
+
+    ePy Docs owns the citation styles (``csl_*``) and the Word reference
+    documents (``docx_*``); this package carries neither.
+
+    Args:
+        asset_id: An id of the owner's asset catalogue, for example
+            ``csl_ieee`` or ``docx_corporate``.
+
+    Returns:
+        The absolute path of the file.
+
+    Raises:
+        BridgeUnavailableError: Naming what is missing, when ePy Docs
+            cannot be reached.
+    """
+    door = load_backend(IDENTITY_DOOR, why=f"resolve the asset {asset_id!r}")
+    return Path(door.resolve_asset(asset_id))
+
+
+def docx_reference(layout_id: str) -> Path | None:
+    """Return the Word reference document of a layout, or ``None``.
+
+    Args:
+        layout_id: The layout the document is rendered in.
+
+    Returns:
+        The path of ``docx_<layout_id>`` when the owner publishes one;
+        ``None`` when the owner declares no Word reference for the layout.
+
+    Raises:
+        BridgeUnavailableError: Naming what is missing, when ePy Docs
+            cannot be reached.
+    """
+    asset_id = f"docx_{layout_id}"
+    door = load_backend(
+        IDENTITY_DOOR, why=f"find the Word reference of {layout_id!r}"
+    )
+    if asset_id not in door.asset_catalog("templates")["assets"]:
+        return None
+    return Path(door.resolve_asset(asset_id))
+
+
 def symbol_categories(language: str) -> tuple[Any, ...]:
     """Return the LaTeX symbol palette from its only owner, ePy Docs.
 

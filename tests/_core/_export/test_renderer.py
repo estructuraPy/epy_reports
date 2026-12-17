@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.resources
 import re
 import shutil
 import zipfile
@@ -39,6 +38,7 @@ from epy_reports._core._export._renderer import (
     page_size_dimensions,
     render_markdown,
 )
+from epy_reports.epy_suite_connect._adapters.docs_bridge import docx_reference
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -470,19 +470,19 @@ def test_unlabeled_equation_block_toggles_state_closed():
 def test_default_resolves_to_ieee():
     path = _resolve_csl(None, None)
     assert path is not None
-    assert path.name == "ieee.csl"
+    assert path.name == "csl_ieee.csl"
 
 
 def test_empty_string_resolves_to_ieee():
     path = _resolve_csl("", None)
     assert path is not None
-    assert path.name == "ieee.csl"
+    assert path.name == "csl_ieee.csl"
 
 
 @pytest.mark.parametrize("key,expected", [
-    ("ieee", "ieee.csl"),
-    ("apa", "apa.csl"),
-    ("chicago", "chicago-author-date.csl"),
+    ("ieee", "csl_ieee.csl"),
+    ("apa", "csl_apa.csl"),
+    ("chicago", "csl_chicago_author_date.csl"),
 ])
 def test_short_names_resolve_to_bundled(key, expected):
     path = _resolve_csl(key, None)
@@ -941,16 +941,10 @@ def test_real_export_corporate_template(tmp_path: Path):
     # The reference_docx templates are committed package data, so a
     # missing one is a packaging defect that must fail here, not be
     # skipped past.
-    pkg = importlib.resources.files(
-        "epy_reports._config._templates"
-    )
-    ref_resource = pkg / "corporate.docx"
+    ref_path = docx_reference("corporate")
+    assert ref_path is not None
     out = tmp_path / "out_corporate.docx"
-    with importlib.resources.as_file(ref_resource) as ref_path:
-        assert ref_path.is_file(), (
-            "corporate.docx not found in _config/_assets/reference_docx"
-        )
-        export_docx(SAMPLE_MD, out, reference_doc=ref_path)
+    export_docx(SAMPLE_MD, out, reference_doc=ref_path)
 
     assert out.exists(), "Output .docx was not created"
     # The clean, theme-styled reference embeds the named styles but no logo
@@ -964,7 +958,9 @@ def test_real_export_corporate_template(tmp_path: Path):
     )
     with zipfile.ZipFile(out) as zf:
         styles = zf.read("word/styles.xml").decode("utf-8", "ignore")
-    assert "Heading1" in styles, "reference heading styles were not embedded"
+    assert "heading 1" in styles.lower(), (
+        "reference heading styles were not embedded"
+    )
 
 
 def test_real_export_no_reference(tmp_path: Path):
@@ -1001,26 +997,20 @@ def test_inject_page_numbers_applies_offset():
 
 
 # ---------------------------------------------------------------------------
-# _resolve_csl: resource-lookup failure is absorbed
+# _resolve_csl: the owner of the styles must be reachable
 # ---------------------------------------------------------------------------
 
 
-def test_resolve_csl_absorbs_resource_lookup_failure(monkeypatch):
-    """A broken/frozen install (resources.files raising) degrades to None,
-    the same as any other "no CSL available" case, instead of crashing."""
+def test_resolve_csl_refuses_by_name_when_epy_docs_is_unreachable(monkeypatch):
+    """A short name needs ePy Docs; without it the call refuses."""
+    from epy_reports.epy_suite_connect._adapters import docs_bridge
 
-    def _raise(*args, **kwargs):
-        raise ModuleNotFoundError("csl assets missing")
+    def _absent(module: str, *, why: str) -> object:
+        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
 
-    monkeypatch.setattr(renderer.resources, "files", _raise)
-    assert renderer._resolve_csl("ieee", None) is None
-
-
-def test_resolve_csl_missing_bundled_file_returns_none(monkeypatch):
-    """A registered short name whose target file is not actually on disk
-    resolves to None rather than a Path that does not exist."""
-    monkeypatch.setitem(renderer.CSL_STYLES, "ieee", "does-not-exist.csl")
-    assert renderer._resolve_csl("ieee", None) is None
+    monkeypatch.setattr(docs_bridge, "load_backend", _absent)
+    with pytest.raises(docs_bridge.BridgeUnavailableError, match="epy_docs"):
+        renderer._resolve_csl("ieee", None)
 
 
 # ---------------------------------------------------------------------------
@@ -1513,3 +1503,17 @@ def test_a_repeated_table_caption_is_indexed_once():
     src = ": A table {#tbl-a}\n\n: A table {#tbl-a}\n"
     entries = collect_index_entries(src)
     assert [e[2] for e in entries["tbl"]] == ["tbl-a"]
+
+
+# ---------------------------------------------------------------------------
+# append_annex_section: the section title follows the language
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("lang", "title"),
+    [("es", "Anexos"), ("en", "Annexes"), ("fr", "Annexes"), ("", "Annexes")],
+)
+def test_append_annex_section_titles_by_language(lang, title):
+    out = renderer.append_annex_section("Body.", lang)
+    assert out.endswith(f"# {title}\n")

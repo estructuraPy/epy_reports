@@ -148,7 +148,6 @@ class TestImportWithoutPySide6:
 
 _CONFIG = Path(str(resources.files("epy_reports._config")))
 _CATALOGS = {
-    "_citations": "citation_styles",
     "_media": "media_assets",
     "_templates": "template_assets",
     "_vendor": "vendor_libraries",
