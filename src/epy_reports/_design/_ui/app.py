@@ -1416,7 +1416,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         Resolves via ``importlib.resources`` so it works both from a
         source install and from a frozen PyInstaller build.  Returns
         ``None`` when the asset is missing so the caller can fall back
-        to a default Pandoc export.
+        to a default export.
 
         Args:
             theme_id: Theme identifier, e.g. ``"corporate"``.
@@ -1947,7 +1947,10 @@ def _run_gui(files: list[str]) -> int:
     """Boot the Qt application and open ``files`` in tabs."""
     app = QApplication(sys.argv)
     from epy_export import apply_theme  # noqa: PLC0415
-    from epy_export.epy_suite_connect import install_header  # noqa: PLC0415
+    from epy_export.epy_suite_connect import (  # noqa: PLC0415
+        install_header,
+        studio_launcher,
+    )
 
     apply_theme(app)
 
@@ -1957,14 +1960,6 @@ def _run_gui(files: list[str]) -> int:
         app.setWindowIcon(QIcon(logo_pix))
 
     window = MarkdownWindow()
-
-    def _studio() -> None:
-        try:
-            from epy_export.epy_suite_connect import open_app  # noqa: PLC0415
-
-            open_app("epy_studio")
-        except Exception:  # noqa: BLE001 - the door is optional
-            pass
 
     window.header = install_header(
         window,
@@ -1978,7 +1973,7 @@ def _run_gui(files: list[str]) -> int:
         ),
         guide_dock=getattr(window, "guide_dock", None),
         assistant_dock=getattr(window, "assistant_dock", None),
-        on_studio=_studio,
+        on_studio=studio_launcher(window),
         language=i18n.current_language(),
     )
     window.show()

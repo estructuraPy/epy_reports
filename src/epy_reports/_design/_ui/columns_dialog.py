@@ -1,6 +1,6 @@
 """Modal dialog for inserting two- or three-column content blocks.
 
-Uses Pandoc fenced-div syntax (+fenced_divs):
+Uses fenced-div syntax (the ``fenced_divs`` Markdown extension):
 
     :::: {.columns}
     ::: {.column width="50%"}

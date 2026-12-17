@@ -2705,13 +2705,12 @@ def test_open_path_warns_when_a_zepy_package_is_broken(
 
 
 # ---------------------------------------------------------------------------
-# _run_gui: the Studio door is optional
+# _run_gui: the Studio door is the shared launcher
 # ---------------------------------------------------------------------------
 
 
-def test_run_gui_studio_door_swallows_its_own_failure(monkeypatch):
-    """The header's Studio callback opens Studio, and never crashes if
-    epy_studio is missing."""
+def test_run_gui_studio_door_uses_the_shared_launcher(monkeypatch):
+    """The header's Studio callback is the shared launcher of its window."""
     captured = {}
 
     class _FakeApp:
@@ -2747,22 +2746,17 @@ def test_run_gui_studio_door_swallows_its_own_failure(monkeypatch):
 
     monkeypatch.setattr(studio_connect, "install_header", _fake_install_header)
 
-    opened = []
-    monkeypatch.setattr(
-        studio_connect,
-        "open_app",
-        lambda app_id: opened.append(app_id),
-    )
+    sentinel = object()
+    made = []
+
+    def _fake_launcher(window):
+        made.append(window)
+        return sentinel
+
+    monkeypatch.setattr(studio_connect, "studio_launcher", _fake_launcher)
     assert app_mod._run_gui([]) == 0
-    studio = captured["on_studio"]
-    studio()
-    assert opened == ["epy_studio"]
-
-    def _unavailable(app_id):
-        raise RuntimeError("epy_studio is not installed")
-
-    monkeypatch.setattr(studio_connect, "open_app", _unavailable)
-    studio()  # must not raise
+    assert captured["on_studio"] is sentinel
+    assert len(made) == 1 and isinstance(made[0], _FakeWindow)
 
 
 # ---------------------------------------------------------------------------
