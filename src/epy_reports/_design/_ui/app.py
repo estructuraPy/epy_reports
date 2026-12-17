@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import importlib.resources
 import os
-import shutil
 import sys
 from collections import defaultdict
 from collections.abc import Collection
@@ -15,18 +14,20 @@ from typing import TYPE_CHECKING
 from epy_export import ORGANIZATION, apply_chrome
 from epy_export.epy_suite_connect import (
     DiagramError,
+    EditorWindowMixin,
     FileAssociation,
     Label,
     ThemeController,
     appearance_label,
-    delete_template,
+    dispatch_cli,
     file_association,
     find_labels,
     identity_ids,
     initial_theme,
-    list_templates,
     load_template,
     parse_front_matter,
+    run_register,
+    run_unregister,
     save_template,
     set_metadata_field,
 )
@@ -213,8 +214,13 @@ def demo_report_path() -> Path:
 WELCOME_TEXT = _load_manual_text("welcome.md")
 
 
-class MarkdownWindow(QMainWindow):
+class MarkdownWindow(EditorWindowMixin, QMainWindow):
     """Main window: holds a tab bar with one MarkdownTab per file."""
+
+    _app_name = APP_NAME
+    _extensions = SUPPORTED_EXTENSIONS
+    _i18n = i18n
+    _tab_class = MarkdownTab
 
     def __init__(self) -> None:
         """Build the tab widget, toolbar, menu, and welcome tab."""
@@ -468,60 +474,6 @@ class MarkdownWindow(QMainWindow):
             self.lang_actions[code] = act
         self.lang_group.triggered.connect(
             lambda action: self._set_language(action.data())
-        )
-
-    def _on_active_tab(self, fn_name: str, *args) -> None:
-        """Forward an action to the active tab if there is one."""
-        tab = self._current_tab()
-        if tab is None:
-            return
-        method = getattr(tab, fn_name)
-        method(*args)
-
-    def _build_format_actions(self) -> None:
-        """Create text-formatting actions (headings, bold/italic, ...)."""
-        self.heading_actions: list[QAction] = []
-        for level in range(1, 7):
-            act = QAction(
-                i18n.tr("Heading {level}").format(level=level),
-                self,
-            )
-            act.setShortcut(QKeySequence(f"Ctrl+{level}"))
-            act.triggered.connect(
-                lambda checked=False, lv=level: self._on_active_tab(
-                    "set_heading_level", lv
-                )
-            )
-            self.heading_actions.append(act)
-
-        self.act_no_heading = QAction("Remove heading", self)
-        self.act_no_heading.setShortcut(QKeySequence("Ctrl+0"))
-        self.act_no_heading.triggered.connect(
-            lambda: self._on_active_tab("set_heading_level", 0)
-        )
-
-        self.act_bold = QAction("Bold", self)
-        self.act_bold.setShortcut(QKeySequence("Ctrl+B"))
-        self.act_bold.triggered.connect(
-            lambda: self._on_active_tab("toggle_bold")
-        )
-
-        self.act_italic = QAction("Italic", self)
-        self.act_italic.setShortcut(QKeySequence("Ctrl+I"))
-        self.act_italic.triggered.connect(
-            lambda: self._on_active_tab("toggle_italic")
-        )
-
-        self.act_inline_code = QAction("Inline code", self)
-        self.act_inline_code.setShortcut(QKeySequence("Ctrl+E"))
-        self.act_inline_code.triggered.connect(
-            lambda: self._on_active_tab("toggle_inline_code")
-        )
-
-        self.act_link = QAction("Link...", self)
-        self.act_link.setShortcut(QKeySequence("Ctrl+K"))
-        self.act_link.triggered.connect(
-            lambda: self._on_active_tab("insert_link")
         )
 
     def _build_insert_actions(self) -> None:
@@ -858,48 +810,7 @@ class MarkdownWindow(QMainWindow):
         bar.addSeparator()
         bar.addAction(self.act_reload)
 
-    def _add_dropdown(
-        self, bar: QToolBar, text: str, menu: QMenu
-    ) -> None:
-        """Add a popup-style QToolButton to ``bar`` that opens ``menu``."""
-        btn = QToolButton(self)
-        btn.setText(i18n.tr(text))
-        btn.setMenu(menu)
-        btn.setPopupMode(
-            QToolButton.ToolButtonPopupMode.InstantPopup
-        )
-        bar.addWidget(btn)
-        self._toolbar_buttons.append((btn, text))
-
     # --------------------------------------------- internationalization
-
-    def _capture_i18n(self) -> None:
-        """Snapshot the English text of every stable action/menu.
-
-        The map drives :meth:`_retranslate_ui`, so the source text stays the
-        translation key even after the label has been switched to Spanish.
-        """
-        self._tr_actions: dict[QAction, str] = {}
-        self._tr_menus: dict[QMenu, str] = {}
-        for obj in vars(self).values():
-            if isinstance(obj, QAction):
-                if obj.text():
-                    self._tr_actions[obj] = obj.text()
-            elif isinstance(obj, QMenu):
-                if obj.title():
-                    self._tr_menus[obj] = obj.title()
-            elif isinstance(obj, QActionGroup):
-                for act in obj.actions():
-                    if act.text():
-                        self._tr_actions[act] = act.text()
-            elif isinstance(obj, list):
-                for act in obj:
-                    if isinstance(act, QAction) and act.text():
-                        self._tr_actions[act] = act.text()
-            elif isinstance(obj, dict):
-                for act in obj.values():
-                    if isinstance(act, QAction) and act.text():
-                        self._tr_actions[act] = act.text()
 
     def _retranslate_ui(self) -> None:
         """Re-apply translations to every captured widget (live switch)."""
@@ -1158,35 +1069,6 @@ class MarkdownWindow(QMainWindow):
         )
         self.statusBar().showMessage(message, 2000)
 
-    def _toggle_autosave(self, enabled: bool) -> None:
-        """Toggle periodic autosave and persist the choice."""
-        self._settings.setValue("autosave", "true" if enabled else "false")
-        if enabled:
-            self._autosave_timer.start()
-        else:
-            self._autosave_timer.stop()
-
-    def _autosave_current(self) -> None:
-        """Autosave the current tab when it is safe to do so.
-
-        The slot deliberately avoids ``_save_current``: an autosave must
-        never open the Save As dialog for an untitled buffer, and it must
-        yield while an export is using the current document.
-        """
-        if not self.act_autosave.isChecked():
-            return
-        if self._exports_in_flight > 0:
-            return
-        tab = self._current_tab()
-        if tab is None or not tab.dirty:
-            return
-        if tab.save():
-            self._refresh_tab_title(tab)
-            self.statusBar().showMessage(
-                i18n.tr("Autosaved: {path}").format(path=str(tab.path)),
-                3000,
-            )
-
     def _apply_paged(self, enabled: bool) -> None:
         """Forward the page-view flag to every open tab."""
         for i in range(self.tabs.count()):
@@ -1253,62 +1135,6 @@ class MarkdownWindow(QMainWindow):
         dlg.exec()
 
     # ----------------------------------------------- config templates
-
-    def _build_templates_menu(self) -> None:
-        """Build the Templates dropdown (save / apply / delete)."""
-        self.templates_menu = QMenu("&Templates", self)
-
-        self.act_save_template = QAction(
-            "Save current settings as template…", self
-        )
-        self.act_save_template.triggered.connect(self._save_template)
-
-        self.apply_template_menu = QMenu("Apply template", self)
-        self.delete_template_menu = QMenu("Delete template", self)
-
-        self.templates_menu.addAction(self.act_save_template)
-        self.templates_menu.addSeparator()
-        self.templates_menu.addMenu(self.apply_template_menu)
-        self.templates_menu.addMenu(self.delete_template_menu)
-
-        # Rebuild the dynamic submenus right before they are shown so
-        # newly saved templates appear without restarting the app.
-        self.apply_template_menu.aboutToShow.connect(
-            self._populate_apply_template_menu
-        )
-        self.delete_template_menu.aboutToShow.connect(
-            self._populate_delete_template_menu
-        )
-
-    def _populate_apply_template_menu(self) -> None:
-        """Rebuild the Apply-template submenu from disk."""
-        menu = self.apply_template_menu
-        menu.clear()
-        names = list_templates(APP_NAME)
-        if not names:
-            placeholder = menu.addAction("(no templates saved)")
-            placeholder.setEnabled(False)
-            return
-        for name in names:
-            act = menu.addAction(name)
-            act.triggered.connect(
-                lambda _checked=False, n=name: self._apply_template(n)
-            )
-
-    def _populate_delete_template_menu(self) -> None:
-        """Rebuild the Delete-template submenu from disk."""
-        menu = self.delete_template_menu
-        menu.clear()
-        names = list_templates(APP_NAME)
-        if not names:
-            placeholder = menu.addAction("(no templates saved)")
-            placeholder.setEnabled(False)
-            return
-        for name in names:
-            act = menu.addAction(name)
-            act.triggered.connect(
-                lambda _checked=False, n=name: self._delete_template(n)
-            )
 
     def _save_template(self) -> None:
         """Capture current config and save it under a chosen name."""
@@ -1413,42 +1239,6 @@ class MarkdownWindow(QMainWindow):
         self.statusBar().showMessage(
             i18n.tr("Applied template: {name}").format(name=name), 3000
         )
-
-    def _delete_template(self, name: str) -> None:
-        """Delete a saved template after confirmation."""
-        choice = QMessageBox.question(
-            self,
-            i18n.tr("Delete template"),
-            i18n.tr("Delete template '{name}'?").format(name=name),
-            QMessageBox.StandardButton.Yes
-            | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if choice != QMessageBox.StandardButton.Yes:
-            return
-        delete_template(APP_NAME, name)
-        self.statusBar().showMessage(
-            i18n.tr("Deleted template: {name}").format(name=name), 3000
-        )
-
-    @staticmethod
-    def _localize_asset(tab: MarkdownTab, value: str) -> str:
-        """Copy a picked image into the document's ``figures/`` directory.
-
-        Returns a project-relative path (``figures/<name>``) so the logo or
-        watermark travels with the document and resolves in the preview and
-        every export. Values that are already relative, missing on disk, or
-        belong to an unsaved document are returned unchanged.
-        """
-        src = Path(value)
-        if tab.path is None or not src.is_absolute() or not src.is_file():
-            return value
-        figures = tab.path.parent / "figures"
-        figures.mkdir(parents=True, exist_ok=True)
-        dst = figures / src.name
-        if src.resolve() != dst.resolve() and not dst.exists():
-            shutil.copy2(str(src), str(dst))
-        return f"figures/{dst.name}"
 
     def _edit_document_properties(self) -> None:
         """Open the Document properties form and write the front matter."""
@@ -1784,34 +1574,9 @@ class MarkdownWindow(QMainWindow):
                 ).format(why=exc),
             )
 
-    def _open_manual(self, filename: str) -> None:
-        """Open a bundled user-manual document (Help menu) in a new tab.
-
-        The manual is loaded as an untitled buffer so the user can edit and
-        save it anywhere without overwriting the bundled copy. Image
-        placeholders are resolved to ``file://`` URIs so the cover and
-        figures render even with no file path.
-        """
-        try:
-            text = _load_manual_text(filename)
-        except (FileNotFoundError, OSError):
-            QMessageBox.warning(
-                self,
-                i18n.tr("Manual unavailable"),
-                i18n.tr(
-                    "Could not load the bundled manual '{filename}'."
-                ).format(filename=filename),
-            )
-            return
-        existing = getattr(self, "_manual_tab", None)
-        if existing is not None and self.tabs.indexOf(existing) >= 0:
-            if not getattr(existing, "_dirty", False):
-                existing.set_initial_text(text, path=None)
-            self.tabs.setCurrentWidget(existing)
-            return
-        tab = self._create_tab()
-        tab.set_initial_text(text, path=None)
-        self._manual_tab = tab
+    def _manual_text(self, filename: str) -> str:
+        """Return the bundled user-manual ``filename``, images resolved."""
+        return _load_manual_text(filename)
 
     def _create_tab(self) -> MarkdownTab:
         """Instantiate a new MarkdownTab and wire its signals."""
@@ -1828,30 +1593,6 @@ class MarkdownWindow(QMainWindow):
         index = self.tabs.addTab(tab, tab.title())
         self.tabs.setCurrentIndex(index)
         return tab
-
-    def _refresh_tab_title(self, tab: MarkdownTab) -> None:
-        """Update the tab label and window title for ``tab``."""
-        index = self.tabs.indexOf(tab)
-        if index < 0:
-            return
-        self.tabs.setTabText(index, tab.title())
-        if tab.path is not None:
-            self.tabs.setTabToolTip(index, str(tab.path))
-        if tab is self._current_tab():
-            self._update_window_title()
-
-    def _update_window_title(self) -> None:
-        """Reflect the current tab's title in the main window."""
-        tab = self._current_tab()
-        if tab is None:
-            self.setWindowTitle(APP_NAME)
-            return
-        self.setWindowTitle(f"{APP_NAME} — {tab.title()}")
-        if tab.path is not None:
-            self.statusBar().showMessage(str(tab.path))
-        else:
-            self.statusBar().clearMessage()
-
 
     def _build_assistant(self) -> None:
         """Add the shared assistant beside the step guide."""
@@ -1888,28 +1629,6 @@ class MarkdownWindow(QMainWindow):
             action.setText("Assistant")
             self.view_menu.addAction(action)
 
-    def _assistant_context(self) -> dict[str, object]:
-        """Return the active document context for the assistant."""
-        guide = self._guide_context()
-        tab = self._current_tab()
-        if tab is None:
-            return {
-                "title": "",
-                "document": "",
-                "selection": "",
-                "language": i18n.current_language(),
-                **guide,
-            }
-        cursor = tab.editor.textCursor()
-        return {
-            "title": tab.title(),
-            "document": tab.editor.toPlainText(),
-            "selection": cursor.selectedText().replace("\u2029", "\n"),
-            "language": i18n.current_language(),
-            "notes": str(tab.path) if tab.path is not None else "",
-            **guide,
-        }
-
     def _guide_context(self) -> dict[str, object]:
         """Return the declared guide, translated, for the assistant.
 
@@ -1927,17 +1646,6 @@ class MarkdownWindow(QMainWindow):
             ],
             "current_step": self.guide.current(),
         }
-
-    def _assistant_apply(self, text: str) -> bool:
-        """Replace the selection, or insert at the caret, with the proposal."""
-        tab = self._current_tab()
-        if tab is None:
-            return False
-        cursor = tab.editor.textCursor()
-        cursor.insertText(text)
-        tab.editor.setTextCursor(cursor)
-        tab.editor.setFocus()
-        return True
 
     def _current_tab(self) -> MarkdownTab | None:
         """Return the currently visible MarkdownTab, if any."""
@@ -1999,49 +1707,7 @@ class MarkdownWindow(QMainWindow):
 
     def open_path(self, path: Path) -> None:
         """Open a Markdown document, or the Markdown inside a .zepy package."""
-        if path.suffix.lower() == ".zepy":
-            try:
-                from epy_export import zepy  # noqa: PLC0415
-
-                path = zepy.first_markdown(path)
-            except (OSError, ValueError) as exc:
-                QMessageBox.warning(self, APP_NAME, str(exc))
-                return
-        """Open ``path`` in a new tab, or focus the existing tab.
-
-        If ``path`` is already open in some tab, the existing tab is
-        focused instead of opening a duplicate. If the current tab is
-        the welcome / untitled empty tab, it is reused.
-        """
-        if not path.is_file():
-            QMessageBox.warning(
-                self,
-                APP_NAME,
-                i18n.tr("Not a file:\n{path}").format(path=path),
-            )
-            return
-
-        path = path.resolve()
-        for i in range(self.tabs.count()):
-            existing = self.tabs.widget(i)
-            if (
-                isinstance(existing, MarkdownTab)
-                and existing.path is not None
-                and existing.path.resolve() == path
-            ):
-                self.tabs.setCurrentIndex(i)
-                return
-
-        target = self._current_tab()
-        if (
-            target is None
-            or target.path is not None
-            or target.dirty
-            or target.text().strip()
-        ):
-            target = self._create_tab()
-        target.load_file(path)
-        self._refresh_tab_title(target)
+        self._open_document(path)
 
     def _save_current(self) -> bool:
         """Save the current tab, falling back to *Save As* if needed."""
@@ -2264,62 +1930,11 @@ class MarkdownWindow(QMainWindow):
 
     # ------------------------------------------------ closing logic
 
-    def _confirm_close(self, tab: MarkdownTab) -> bool:
-        """Prompt how to handle a dirty tab. Returns False to abort."""
-        if not tab.dirty:
-            return True
-        name = tab.path.name if tab.path is not None else "untitled.md"
-        choice = QMessageBox.question(
-            self,
-            i18n.tr("Unsaved changes"),
-            i18n.tr(
-                "'{name}' has unsaved changes. Save before closing?"
-            ).format(name=name),
-            QMessageBox.StandardButton.Save
-            | QMessageBox.StandardButton.Discard
-            | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Save,
-        )
-        if choice == QMessageBox.StandardButton.Save:
-            self.tabs.setCurrentWidget(tab)
-            return self._save_current()
-        return choice == QMessageBox.StandardButton.Discard
-
-    def _close_tab_at(self, index: int) -> None:
-        """Handle the close button on a specific tab."""
-        widget = self.tabs.widget(index)
-        if not isinstance(widget, MarkdownTab):
-            return
-        if not self._confirm_close(widget):
-            return
-        self.tabs.removeTab(index)
-        widget.cleanup_preview_tmp()
-        widget.deleteLater()
-        if self.tabs.count() == 0:
-            self._open_welcome_tab()
-
     def _close_current_tab(self) -> None:
         """Close the active tab via the ``Ctrl+W`` shortcut."""
         index = self.tabs.currentIndex()
         if index >= 0:
             self._close_tab_at(index)
-
-    def closeEvent(self, event) -> None:  # noqa: N802
-        """Prompt to save every dirty tab, then release the previews."""
-        for i in range(self.tabs.count()):
-            widget = self.tabs.widget(i)
-            if isinstance(widget, MarkdownTab) and not self._confirm_close(
-                widget
-            ):
-                event.ignore()
-                return
-        # The window is going away: every tab hands its preview directory
-        # back while the web engine is still alive to release the file.
-        for i in range(self.tabs.count()):
-            widget = self.tabs.widget(i)
-            if isinstance(widget, MarkdownTab):
-                widget.cleanup_preview_tmp()
-        event.accept()
 
     # -------------------------------------------------- drag & drop
 
@@ -2327,14 +1942,6 @@ class MarkdownWindow(QMainWindow):
         """Accept drags that carry file URLs."""
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
-
-    def dropEvent(self, event) -> None:  # noqa: N802
-        """Open every dropped Markdown/Quarto file in its own tab."""
-        for url in event.mimeData().urls():
-            path = Path(url.toLocalFile())
-            if path.suffix.lower() in SUPPORTED_EXTENSIONS:
-                self.open_path(path)
-
 
 def _run_gui(files: list[str]) -> int:
     """Boot the Qt application and open ``files`` in tabs."""
@@ -2384,31 +1991,7 @@ def _run_gui(files: list[str]) -> int:
 
 def _run_register(make_default: bool) -> int:
     """Register the app for ``.md`` / ``.qmd`` on Windows."""
-    try:
-        changes = file_association.register(
-            FILE_ASSOCIATION, make_default=make_default
-        )
-    except RuntimeError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-    for line in changes:
-        print(line)
-    print(
-        f"\nDone. You can right-click a .md / .markdown / .qmd file "
-        f"> Open with > {APP_NAME}."
-    )
-    if make_default:
-        print(
-            "\nWindows 10/11 will NOT honour a default app set from\n"
-            "the registry alone — it requires you to confirm the\n"
-            "choice in Settings (the UserChoice key is hash-signed\n"
-            "and only Windows itself can produce a valid hash).\n"
-            f"\nOpening Settings → Default apps for {APP_NAME}.\n"
-            "Pick each extension (.md, .markdown, .qmd) and select\n"
-            f"{APP_NAME} from the list."
-        )
-        file_association.open_default_apps_settings(FILE_ASSOCIATION)
-    return 0
+    return run_register(FILE_ASSOCIATION, make_default=make_default)
 
 
 def _run_set_default() -> int:
@@ -2430,17 +2013,7 @@ def _run_set_default() -> int:
 
 def _run_unregister() -> int:
     """Remove the file-association keys created by ``--register``."""
-    try:
-        changes = file_association.unregister(FILE_ASSOCIATION)
-    except RuntimeError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-    if not changes:
-        print("Nothing to remove.")
-        return 0
-    for line in changes:
-        print(line)
-    return 0
+    return run_unregister(FILE_ASSOCIATION)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -2490,39 +2063,16 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _ensure_utf8_streams() -> None:
-    """Force stdout/stderr to UTF-8 so non-ASCII help text works.
-
-    PowerShell pipes default to cp1252 on Windows, which makes argparse
-    crash when ``--help`` contains characters like ``->`` arrows or
-    em-dashes. Reconfiguring the streams is harmless when they are
-    already UTF-8 or when stdout is unavailable (frozen GUI).
-    """
-    import contextlib
-
-    for stream in (sys.stdout, sys.stderr):
-        if stream is None:
-            continue
-        reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure is None:
-            continue
-        with contextlib.suppress(ValueError, OSError):
-            reconfigure(encoding="utf-8", errors="replace")
-
-
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``epy_reports`` console script."""
-    _ensure_utf8_streams()
-    parser = _build_parser()
-    args = parser.parse_args(argv)
-
-    if args.unregister:
-        return _run_unregister()
-    if args.register:
-        return _run_register(make_default=args.as_default)
-    if args.set_default:
-        return _run_set_default()
-    return _run_gui(args.files)
+    return dispatch_cli(
+        argv,
+        parser=_build_parser(),
+        register=_run_register,
+        unregister=_run_unregister,
+        set_default=_run_set_default,
+        gui=_run_gui,
+    )
 
 
 if __name__ == "__main__":

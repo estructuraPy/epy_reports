@@ -13,8 +13,9 @@ from pathlib import Path
 import epy_export
 from epy_export.epy_suite_connect import (
     DiagramInsertDialog,
+    EditorTabMixin,
     Label,
-    callout_template,
+    PreviewView,
     diagram_owner,
     find_labels,
     image_markdown,
@@ -27,9 +28,6 @@ from epy_export.epy_suite_connect import (
     snippet_template,
 )
 from PySide6.QtCore import (
-    QCoreApplication,
-    QElapsedTimer,
-    QEventLoop,
     QMarginsF,
     Qt,
     QTimer,
@@ -37,7 +35,6 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import (
-    QDesktopServices,
     QFont,
     QFontDatabase,
     QKeySequence,
@@ -46,8 +43,6 @@ from PySide6.QtGui import (
     QShortcut,
     QTextCursor,
 )
-from PySide6.QtWebEngineCore import QWebEnginePage
-from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -104,8 +99,6 @@ _FOOTNOTE_RE = re.compile(r"\[\^fn-(\d+)\]")
 # to wait before giving up and printing anyway.
 _PAGED_TIMEOUT_MS = 60_000
 _MATHJAX_POLL_MS = 100
-_RELEASE_TIMEOUT_MS = 1_000
-"""Longest wait for the preview view to let go of its page file."""
 
 
 def next_footnote_suffix(text: str) -> str:
@@ -127,48 +120,7 @@ def next_footnote_suffix(text: str) -> str:
     return str(max(ints) + 1) if ints else "1"
 
 
-class _ExternalOpenPage(QWebEnginePage):
-    """Throwaway page that redirects any load to the system browser.
-
-    ``QWebEngineView`` swallows ``target="_blank"`` links unless
-    ``createWindow`` returns a page; this stand-in receives the popup
-    navigation and hands the URL to the OS instead, so "open in new
-    window" links actually work from the preview.
-    """
-
-    def acceptNavigationRequest(  # noqa: N802 (Qt override)
-        self,
-        url: QUrl | str,
-        _type: QWebEnginePage.NavigationType,
-        _is_main_frame: bool,
-    ) -> bool:
-        # Qt declares this virtual with a url that may arrive as
-        # a string; narrowing to QUrl would have refused exactly
-        # the calls the base class promises to make.
-        QDesktopServices.openUrl(
-            QUrl(url) if isinstance(url, str) else url
-        )
-        self.deleteLater()
-        return False
-
-
-class _PreviewView(QWebEngineView):
-    """Preview view: popup links go to the system browser."""
-
-    # OPEN, and deliberately not silenced away: Qt declares this
-    # virtual on the VIEW as returning a QWebEngineView, and this
-    # returns a page. The documented hook for target="_blank" is
-    # the PAGE's createWindow; moving it there is a behaviour
-    # change in the preview, which is why it is recorded rather
-    # than done in a typing pass. Popup handling has no live test.
-    def createWindow(  # noqa: N802 (Qt override)  # pyright: ignore[reportIncompatibleMethodOverride] - see the note above
-        self,
-        _window_type: QWebEnginePage.WebWindowType,
-    ) -> QWebEnginePage:
-        return _ExternalOpenPage(self)
-
-
-class MarkdownTab(QWidget):
+class MarkdownTab(EditorTabMixin, QWidget):
     """Editor + live preview for one Markdown buffer.
 
     Signals:
@@ -195,7 +147,7 @@ class MarkdownTab(QWidget):
         self.editor = QPlainTextEdit(self)
         self._setup_editor()
 
-        self.view = _PreviewView(self)
+        self.view = PreviewView(self)
         # A fresh render must not leave stale history entries behind:
         # otherwise Back steps through every previous debounce render of
         # the same page instead of returning from a link jump. The flag
@@ -283,23 +235,6 @@ class MarkdownTab(QWidget):
         """Return the current editor text."""
         return self.editor.toPlainText()
 
-    def set_initial_text(
-        self, text: str, path: Path | None = None
-    ) -> None:
-        """Populate the buffer from disk or a template, then render.
-
-        Args:
-            text: Initial buffer contents.
-            path: Optional path that ``text`` was loaded from.
-        """
-        self._suppress_change = True
-        self.editor.setPlainText(text)
-        self._suppress_change = False
-        self._path = path
-        self._set_dirty(False)
-        self._render_now()
-        self.pathChanged.emit()
-
     def load_file(self, path: Path) -> None:
         """Load a Markdown file from disk into this tab."""
         text = path.read_text(encoding="utf-8")
@@ -318,15 +253,6 @@ class MarkdownTab(QWidget):
         epy_export.write_text_atomic(self._path, self.editor.toPlainText())
         self._set_dirty(False)
         return True
-
-    def save_as(self, path: Path) -> None:
-        """Save the buffer to ``path`` and adopt it as current path."""
-        path.write_text(self.editor.toPlainText(), encoding="utf-8")
-        self._path = path
-        self._set_dirty(False)
-        self.pathChanged.emit()
-        # Re-render so the preview's <base> uses the new directory.
-        self._render_now()
 
     def reload(self) -> None:
         """Reload the buffer from disk, discarding in-memory changes."""
@@ -715,34 +641,6 @@ class MarkdownTab(QWidget):
         """Wrap the current selection (or caret) in ``` `...` ```."""
         self._wrap_selection("`", "`", placeholder="code")
 
-    def set_heading_level(self, level: int) -> None:
-        """Replace the current line's heading prefix to ``level``.
-
-        Args:
-            level: ``1``-``6`` to apply that ``#``-level prefix; ``0``
-                to strip any existing prefix (turn the line back into
-                a paragraph).
-        """
-        cursor = self.editor.textCursor()
-        cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock)
-        cursor.movePosition(
-            QTextCursor.MoveOperation.EndOfBlock,
-            QTextCursor.MoveMode.KeepAnchor,
-        )
-        line = cursor.selectedText()
-        stripped = line.lstrip("#").lstrip(" ")
-        if level <= 0:
-            new_line = stripped
-        else:
-            level = max(1, min(level, 6))
-            prefix = "#" * level
-            new_line = f"{prefix} {stripped}" if stripped else f"{prefix} "
-        cursor.insertText(new_line)
-        # Place the caret at the end of the new line.
-        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
-        self.editor.setTextCursor(cursor)
-        self.editor.setFocus()
-
     def insert_section_heading(self) -> None:
         """Prompt for heading text, insert with auto sec-N label."""
         text, ok = QInputDialog.getText(
@@ -1023,18 +921,6 @@ class MarkdownTab(QWidget):
         skeleton, token = disclosure_block(kind)
         self._insert_template(skeleton, token)
 
-    def insert_callout(self, kind: str = "note") -> None:
-        """Insert a Quarto fenced callout, with title prompt if needed."""
-        template = callout_template(kind)
-        if "TITLE" in template:
-            title, ok = QInputDialog.getText(
-                self, "Callout title", "Title:", text=kind.title(),
-            )
-            if ok and title:
-                template = template.replace("TITLE", title)
-        token = "TITLE" if "TITLE" in template else "BODY"
-        self._insert_template(template, token)
-
     def insert_cross_reference(self) -> None:
         """Open the cross-ref picker and insert ``@label`` on confirm.
 
@@ -1158,59 +1044,7 @@ class MarkdownTab(QWidget):
 
     # -------------------------------------------- editor primitives
 
-    def _wrap_selection(
-        self, left: str, right: str, placeholder: str = ""
-    ) -> None:
-        """Wrap the selection in ``left``/``right`` or insert markers.
-
-        Without a selection, ``placeholder`` is inserted between the
-        markers and pre-selected so the user can type over it.
-        """
-        cursor = self.editor.textCursor()
-        if cursor.hasSelection():
-            text = cursor.selectedText()
-            cursor.insertText(f"{left}{text}{right}")
-        else:
-            cursor.insertText(f"{left}{placeholder}{right}")
-            end = cursor.position()
-            cursor.setPosition(end - len(right) - len(placeholder))
-            cursor.setPosition(
-                end - len(right),
-                QTextCursor.MoveMode.KeepAnchor,
-            )
-            self.editor.setTextCursor(cursor)
-        self.editor.setFocus()
-
-    def _insert_template(self, template: str, select_token: str) -> None:
-        """Insert ``template`` at the caret and select ``select_token``.
-
-        Block-level templates get a leading newline when the caret is
-        not already at the start of a line, so the inserted Markdown
-        does not glue to the previous paragraph.
-        """
-        cursor = self.editor.textCursor()
-        block_template = "\n" in template
-        if block_template and cursor.positionInBlock() != 0:
-            cursor.insertText("\n")
-        start = cursor.position()
-        cursor.insertText(template)
-        index = template.find(select_token)
-        if index >= 0:
-            cursor.setPosition(start + index)
-            cursor.setPosition(
-                start + index + len(select_token),
-                QTextCursor.MoveMode.KeepAnchor,
-            )
-            self.editor.setTextCursor(cursor)
-        self.editor.setFocus()
-
     # ----------------------------------------------------- internals
-
-    def _set_dirty(self, value: bool) -> None:
-        """Update the dirty flag and notify listeners on change."""
-        if self._dirty != value:
-            self._dirty = value
-            self.dirtyChanged.emit(value)
 
     def _on_text_changed(self) -> None:
         """React to user edits: flag dirty and schedule a re-render."""
@@ -1315,19 +1149,6 @@ class MarkdownTab(QWidget):
         self._expect_render_load = True
         self.view.load(url)
 
-    def _on_preview_load_finished(self, _ok: bool) -> None:
-        """Drop stale history after render loads (keep it for navigation).
-
-        Every debounced re-render loads a new ``?r=`` URL; without this,
-        the session history fills with one entry per keystroke and Back
-        walks through them. History that the USER built by navigating
-        (an anchor jump, a web link) is preserved: those loads do not
-        carry the render flag.
-        """
-        if self._expect_render_load:
-            self._expect_render_load = False
-            self.view.history().clear()
-
     def _poll_position(self) -> None:
         """Cache the preview scroll position for the next render."""
         page = self.view.page()
@@ -1338,35 +1159,6 @@ class MarkdownTab(QWidget):
         """Record a captured ``epypos=…`` token (ignore empty/None)."""
         if isinstance(pos, str) and pos:
             self._last_pos = pos
-
-    def _remove_preview_dir(self, folder: Path) -> None:
-        """Remove ``folder``, waiting for the web view to let go of its file.
-
-        A loaded page keeps ``preview.html`` open, and on Windows that file
-        cannot be deleted while it does. The view is sent to a blank page,
-        its history (which keeps the old document alive) is cleared, and
-        the removal is retried between event-loop turns until it succeeds
-        or ``_RELEASE_TIMEOUT_MS`` has passed. A file the engine still
-        holds after that is removed by the finalizer once the engine is
-        gone, at the latest when the interpreter exits.
-        """
-        self.view.setUrl(QUrl("about:blank"))
-        self.view.history().clear()
-        clock = QElapsedTimer()
-        clock.start()
-        while True:
-            try:
-                shutil.rmtree(folder)
-            except FileNotFoundError:
-                return
-            except OSError:
-                if clock.elapsed() >= _RELEASE_TIMEOUT_MS:
-                    return
-                QCoreApplication.processEvents(
-                    QEventLoop.ProcessEventsFlag.AllEvents, 20
-                )
-            else:
-                return
 
     def cleanup_preview_tmp(self) -> None:
         """Delete the temp dir backing the live preview (call on close)."""

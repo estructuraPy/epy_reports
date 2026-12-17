@@ -1787,11 +1787,6 @@ def test_main_dispatches_to_gui(monkeypatch):
     assert seen["files"] == ["x.md", "y.qmd"]
 
 
-def test_ensure_utf8_streams_is_safe():
-    """Reconfiguring the streams never raises."""
-    app_mod._ensure_utf8_streams()
-
-
 def test_run_register_uses_the_door(monkeypatch):
     """``_run_register`` prints the changes returned by the door."""
     from epy_export.epy_suite_connect import file_association
@@ -1969,23 +1964,6 @@ def test_run_gui_boots_app_shows_window_and_opens_existing_files(
 # ---------------------------------------------------------------------------
 # _ensure_utf8_streams: streams with no reconfigure / a None stream
 # ---------------------------------------------------------------------------
-
-
-def test_ensure_utf8_streams_skips_a_none_stream(monkeypatch):
-    """A None stdout (frozen GUI with no console) is skipped, not crashed
-    on."""
-    monkeypatch.setattr(app_mod.sys, "stdout", None)
-    app_mod._ensure_utf8_streams()  # must not raise
-
-
-def test_ensure_utf8_streams_skips_a_stream_without_reconfigure(
-    monkeypatch,
-):
-    class _NoReconfigure:
-        pass
-
-    monkeypatch.setattr(app_mod.sys, "stdout", _NoReconfigure())
-    app_mod._ensure_utf8_streams()  # must not raise
 
 
 # ---------------------------------------------------------------------------

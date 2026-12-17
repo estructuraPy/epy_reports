@@ -9,6 +9,7 @@ import types
 from unittest.mock import patch
 
 import pytest
+from epy_export._ui import editor_tab
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QPageSize, QTextCursor
 from PySide6.QtWidgets import QApplication, QDialog
@@ -57,36 +58,6 @@ def tab(qapp):
 # ---------------------------------------------------------------------------
 # Preview navigation: popup links, back/forward, render history hygiene
 # ---------------------------------------------------------------------------
-
-
-def test_popup_links_open_in_system_browser(qapp, monkeypatch):
-    """target=_blank navigation is handed to the OS browser."""
-    from PySide6.QtCore import QUrl
-    from PySide6.QtGui import QDesktopServices
-    from PySide6.QtWebEngineCore import QWebEnginePage
-
-    opened: list[str] = []
-    monkeypatch.setattr(
-        QDesktopServices, "openUrl", lambda url: opened.append(url.toString())
-    )
-    page = tab_mod._ExternalOpenPage(None)
-    accepted = page.acceptNavigationRequest(
-        QUrl("https://example.test/doc"),
-        QWebEnginePage.NavigationType.NavigationTypeLinkClicked,
-        True,
-    )
-    assert accepted is False
-    assert opened == ["https://example.test/doc"]
-
-
-def test_preview_view_creates_external_page(qapp):
-    """createWindow returns the throwaway external-open page."""
-    from PySide6.QtWebEngineCore import QWebEnginePage
-
-    view = tab_mod._PreviewView()
-    page = view.createWindow(QWebEnginePage.WebWindowType.WebBrowserTab)
-    assert isinstance(page, tab_mod._ExternalOpenPage)
-    view.deleteLater()
 
 
 def test_render_load_clears_history_flagged(tab):
@@ -1075,7 +1046,7 @@ def test_cleanup_stops_waiting_when_the_view_never_answers(
 ):
     """A page file that stays locked cannot hang the close."""
     tab.set_initial_text("# x\n", path=None)
-    monkeypatch.setattr(tab_mod, "_RELEASE_TIMEOUT_MS", 20)
+    monkeypatch.setattr(editor_tab, "RELEASE_TIMEOUT_MS", 20)
     monkeypatch.setattr(tab.view, "setUrl", lambda url: None)
     folder = tab._preview_tmp_dir
     real_rmtree = tab_mod.shutil.rmtree
