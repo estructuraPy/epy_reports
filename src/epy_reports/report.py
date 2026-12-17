@@ -63,6 +63,7 @@ class Report:
         traces_file: str | Path,
         level: str,
         *,
+        title: str,
         language: str,
         unit_system: str,
         theme: str | None = None,
@@ -73,6 +74,7 @@ class Report:
         Args:
             traces_file: A ``trazas_<version>.epyson`` file.
             level: ``basic``, ``expanded`` or ``step_by_step``.
+            title: The document title (its single H1; sections number from 1).
             language: ``es`` or ``en``.
             unit_system: The unit system the results are shown in.
             theme: An identity id; the first one published when left out.
@@ -94,7 +96,7 @@ class Report:
             traces_file, level, language=language, unit_system=unit_system
         )
         return cls(
-            source,
+            f"# {title}\n\n{source}",
             base_dir=Path(traces_file).parent,
             theme=theme,
             page_format=page_format,

@@ -97,10 +97,124 @@ def test_a_report_is_built_from_the_traces_at_a_level(door, tmp_path):
     report = Report.from_traces(
         tmp_path / "trazas_0_0_1.epyson",
         "expanded",
+        title="Fire check",
         language="en",
         unit_system="SI_kN_m",
         theme="corporate",
     )
-    assert report.source.startswith("## B1 trace-1")
+    assert report.source.startswith("# Fire check\n\n## B1 trace-1")
     assert report.base_dir == tmp_path
     assert report.theme_id == "corporate"
+
+
+class _Step:
+    def __init__(self, step_id, kind, status="pass", check=None):
+        self.step_id = step_id
+        self.kind = kind
+        self.status = status
+        self.check = check
+        self.symbol = r"\mathrm{DCR}\le 1"
+        self.cite_key = "AISC360_22"
+        self.locus_kind = "equation"
+        self.locus = "F2-1"
+
+
+class _Trace:
+    def __init__(self, steps, catalog=("lib", "cat")):
+        self.recorded = steps
+        self.trace_catalog = catalog
+
+
+class _Catalog:
+    @staticmethod
+    def label(step_id, language):
+        return f"{step_id}/{language}"
+
+
+class _MemoDoor(_Door):
+    def __init__(self, traces, gaps=()):
+        super().__init__()
+        self._traces = traces
+        self._gaps = gaps
+
+    def read_traces_file(self, path):
+        return self._traces
+
+    def check_field_gaps(self, trace):
+        return self._gaps
+
+    def load_trace_catalog(self, library, catalog_id):
+        return _Catalog()
+
+    def CalcMemo(self, **kwargs):  # noqa: N802
+        self.memo = kwargs
+        text = "MEMO " + kwargs["element_id"]
+        return SimpleNamespace(render_markdown=lambda: text)
+
+    def MemoCheck(self, **kwargs):  # noqa: N802
+        return SimpleNamespace(**kwargs)
+
+
+def _memo(monkeypatch, traces, gaps=()):
+    fake = _MemoDoor(traces, gaps)
+    monkeypatch.setattr(
+        analysis_bridge, "load_backend", lambda module, *, why: fake
+    )
+    return fake
+
+
+_ARGS = {
+    "language": "en",
+    "project_name": "P",
+    "element_kind": "beam",
+    "standard_id": "aisc",
+    "library": "epy_steel",
+}
+
+
+def test_a_memo_check_carries_the_numbers_the_trace_stored(monkeypatch):
+    values = SimpleNamespace(demand=120.0, capacity=150.0, dcr=0.8)
+    trace = _Trace(
+        [_Step("a", "formula"), _Step("v", "check", "pass", values)]
+    )
+    fake = _memo(monkeypatch, {"B1": trace})
+    text = analysis_bridge.memo_markdown("t.epyson", **_ARGS)
+    assert text == "MEMO B1"
+    (check,) = fake.memo["checks"]
+    assert check.dcr == 0.8 and check.status == "SAFE"
+    assert check.inputs == {"demand": 120.0, "capacity": 150.0}
+    assert check.name == "v/en"
+    assert check.code_refs == ["AISC360_22, equation F2-1"]
+
+
+def test_a_failed_check_is_a_failure_and_an_uncited_one_has_no_reference(
+    monkeypatch,
+):
+    values = SimpleNamespace(demand=2.0, capacity=1.0, dcr=2.0)
+    step = _Step("v", "check", "fail", values)
+    step.cite_key = None
+    fake = _memo(monkeypatch, {"B1": _Trace([step])})
+    analysis_bridge.memo_markdown("t.epyson", **_ARGS)
+    (check,) = fake.memo["checks"]
+    assert check.status == "FAILURE" and check.code_refs == []
+
+
+def test_a_trace_without_checks_or_catalogue_makes_no_memo(monkeypatch):
+    _memo(
+        monkeypatch,
+        {
+            "A": _Trace([_Step("a", "formula")]),
+            "B": _Trace([_Step("v", "check")], catalog=None),
+        },
+    )
+    assert analysis_bridge.memo_markdown("t.epyson", **_ARGS) == ""
+
+
+def test_checks_without_numbers_are_refused_never_computed(monkeypatch):
+    _memo(
+        monkeypatch,
+        {"B1": _Trace([_Step("v", "check")])},
+        gaps=("v",),
+    )
+    with pytest.raises(ValueError, match="without demand"):
+        analysis_bridge.memo_markdown("t.epyson", **_ARGS)

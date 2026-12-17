@@ -10,7 +10,7 @@ sources.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from epy_export import BackendUnavailableError, load_backend
 
@@ -23,6 +23,13 @@ LEVELS: Final[dict[str, tuple[str, str]]] = {
     "expanded": ("memoria", "stated"),
     "step_by_step": ("memoria", "expanded"),
 }
+
+MEMO_DOOR: Final[str] = "epy_docs.epy_suite_connect"
+"""The door through which epy_docs publishes the calculation memo."""
+
+#: Trace verdict -> memo status. The trace only knows pass and fail; the
+#: memo's graded classes in between are never guessed from a ratio.
+MEMO_STATUS: Final[dict[str, str]] = {"pass": "SAFE", "fail": "FAILURE"}
 
 TraceUnavailableError = BackendUnavailableError
 """One condition, one name: epy_analysis cannot be reached."""
@@ -69,3 +76,90 @@ def trace_markdown(
         traces, edition, door.epy_units_presenter(unit_system)
     )
     return "\n".join(emitted.values())
+
+
+def memo_markdown(
+    traces_file: str | Path,
+    *,
+    language: str,
+    project_name: str,
+    element_kind: str,
+    standard_id: str,
+    library: str,
+) -> str:
+    """Return the calculation memo of every trace that carries checks.
+
+    Each check step becomes one ``MemoCheck`` filled from the numbers the
+    trace stored (demand, capacity, unit, DCR) and its citation; this
+    function never computes a ratio.
+
+    Args:
+        traces_file: A ``trazas_<version>.epyson`` file.
+        language: ``es`` or ``en``, the language of the check names.
+        project_name: The project the memo belongs to.
+        element_kind: The kind of element the traces are about.
+        standard_id: The standard the checks were made under.
+        library: The library that produced the traces.
+
+    Returns:
+        One memo per trace that has check steps, in file order.
+
+    Raises:
+        TraceUnavailableError: epy_analysis or epy_docs cannot be reached.
+        ValueError: A check step carries no demand, capacity and DCR.
+    """
+    trace_door = load_backend(ANALYSIS_DOOR, why="read the calculation traces")
+    docs = load_backend(MEMO_DOOR, why="write the calculation memo")
+    memos: list[str] = []
+    for element_id, trace in trace_door.read_traces_file(traces_file).items():
+        if trace.trace_catalog is None:
+            continue  # v1 steps only: nothing is worded, so nothing is a check
+        gaps = trace_door.check_field_gaps(trace)
+        if gaps:
+            raise ValueError(
+                f"Trace {element_id!r} has check steps without demand, "
+                f"capacity and DCR: {list(gaps)}."
+            )
+        checks = _memo_checks(trace_door, docs, trace, language)
+        if not checks:
+            continue
+        memo = docs.CalcMemo(
+            project_name=project_name,
+            element_id=element_id,
+            element_kind=element_kind,
+            standard_id=standard_id,
+            library=library,
+            checks=checks,
+        )
+        memos.append(memo.render_markdown())
+    return "\n".join(memos)
+
+
+def _memo_checks(
+    trace_door: Any, docs: Any, trace: Any, language: str
+) -> list[Any]:
+    """Return the memo checks of the check steps of one trace."""
+    catalog = trace_door.load_trace_catalog(*trace.trace_catalog)
+    checks: list[Any] = []
+    for step in trace.recorded:
+        if step.kind != "check":
+            continue
+        values = step.check
+        name = catalog.label(step.step_id, language)
+        refs = [
+            f"{step.cite_key}, {step.locus_kind} {step.locus}"
+        ] if step.cite_key else []
+        checks.append(
+            docs.MemoCheck(
+                name=name,
+                description=name,
+                formula_latex=step.symbol,
+                inputs={"demand": values.demand, "capacity": values.capacity},
+                result_value=values.dcr,
+                result_unit="",
+                dcr=values.dcr,
+                status=MEMO_STATUS[step.status],
+                code_refs=refs,
+            )
+        )
+    return checks
