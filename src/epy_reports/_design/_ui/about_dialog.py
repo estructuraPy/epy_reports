@@ -6,8 +6,7 @@ organisation logos (ANM Ingenieria + estructuraPy).
 
 from __future__ import annotations
 
-import importlib.resources
-
+from epy_export.epy_suite_connect import load_branding_pixmap
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
@@ -25,29 +24,8 @@ from epy_reports._core import _i18n as i18n
 
 
 def _load_branding_pixmap(name: str) -> QPixmap:
-    """Load a branding image by filename and return a QPixmap.
-
-    Reads bytes via ``importlib.resources`` so the image is accessible
-    both from a source install and from a frozen (zip-backed) build.
-
-    Args:
-        name: Filename inside ``epy_reports._config._media``,
-            e.g. ``"epy_reports.png"``.
-
-    Returns:
-        A :class:`~PySide6.QtGui.QPixmap` loaded from the embedded bytes,
-        or an empty ``QPixmap`` when the resource cannot be found.
-    """
-    try:
-        pkg = importlib.resources.files(
-            "epy_reports._config._media"
-        )
-        data = (pkg / name).read_bytes()
-    except (FileNotFoundError, TypeError, ModuleNotFoundError):
-        return QPixmap()
-    pixmap = QPixmap()
-    pixmap.loadFromData(data)
-    return pixmap
+    """Load a branding image of this application by filename."""
+    return load_branding_pixmap("epy_reports._config._media", name)
 
 
 class AboutDialog(QDialog):
@@ -80,14 +58,12 @@ class AboutDialog(QDialog):
 
         # --- App logo ---
         logo_pix = _load_branding_pixmap("epy_reports.png")
-        if not logo_pix.isNull():
-            logo_pix = logo_pix.scaledToWidth(
-                180, Qt.TransformationMode.SmoothTransformation
-            )
+        logo_pix = logo_pix.scaledToWidth(
+            180, Qt.TransformationMode.SmoothTransformation
+        )
         logo_lbl = QLabel()
         logo_lbl.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        if not logo_pix.isNull():
-            logo_lbl.setPixmap(logo_pix)
+        logo_lbl.setPixmap(logo_pix)
         root.addWidget(logo_lbl)
 
         # --- App name + version ---
@@ -147,11 +123,10 @@ class AboutDialog(QDialog):
             pix = _load_branding_pixmap(filename)
             lbl = QLabel()
             lbl.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-            if not pix.isNull():
-                pix = pix.scaledToWidth(
-                    120, Qt.TransformationMode.SmoothTransformation
-                )
-                lbl.setPixmap(pix)
+            pix = pix.scaledToWidth(
+                120, Qt.TransformationMode.SmoothTransformation
+            )
+            lbl.setPixmap(pix)
             logos_row.addWidget(lbl)
 
         root.addLayout(logos_row)

@@ -7,7 +7,6 @@ import struct
 from pathlib import Path
 
 import pytest
-from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QApplication, QLabel
 
 from epy_reports._design._ui.about_dialog import (
@@ -59,24 +58,16 @@ def test_load_branding_pixmap_returns_real_image(qapp):
     assert pixmap.width() > 0
 
 
-def test_load_branding_pixmap_missing_resource_returns_empty_pixmap(
-    qapp, monkeypatch
-):
-    """A resource lookup failure is absorbed, not raised.
+def test_load_branding_pixmap_refuses_a_missing_image_naming_it(qapp):
+    """A missing image is named, not hidden behind a blank pixmap."""
+    with pytest.raises(FileNotFoundError, match="does_not_exist.png"):
+        _load_branding_pixmap("does_not_exist.png")
 
-    ``_load_branding_pixmap`` must keep the About dialog usable even if the
-    package data is missing or the environment cannot resolve resources
-    (e.g. a broken frozen build); it degrades to a blank QPixmap instead of
-    crashing the dialog open.
-    """
 
-    def _raise(*args, **kwargs):
-        raise FileNotFoundError("no such resource package")
-
-    monkeypatch.setattr(importlib.resources, "files", _raise)
-    pixmap = _load_branding_pixmap("epy_reports.png")
-    assert isinstance(pixmap, QPixmap)
-    assert pixmap.isNull()
+def test_load_branding_pixmap_refuses_bytes_that_are_not_an_image(qapp):
+    """Bytes that do not decode are refused with the file named."""
+    with pytest.raises(ValueError, match="media_assets.epyson"):
+        _load_branding_pixmap("media_assets.epyson")
 
 
 # ---------------------------------------------------------------------------
