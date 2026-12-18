@@ -182,3 +182,11 @@ def test_the_real_owner_places_a_mermaid_flowchart():
 
     kind = docs_bridge.diagram_kind_of("flowchart LR\n  A --> B")
     assert kind == "flowchart"
+
+
+def test_the_owners_captioned_fence_is_drawn_with_its_caption_as_written():
+    """The owner's ``diagram <kind> <caption>`` form needs no conversion."""
+    source = "```diagram flowchart Load path\nflowchart LR\n  A --> B\n```\n"
+    out = _diagrams.expand_owner_diagrams(source, "en")
+    assert "<figcaption>Load path</figcaption>" in out
+    assert "```diagram" not in out
