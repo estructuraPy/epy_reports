@@ -324,6 +324,13 @@ figure img {
     height: auto;
     border-radius: var(--img-radius);
 }
+/* A diagram is an inline SVG with a viewBox and a fixed pixel width: a wide
+   one (a left-to-right flowchart) scales down to the text width instead of
+   running past the page edge. */
+.epy-diagram svg {
+    max-width: 100%;
+    height: auto;
+}
 figure figcaption {
     display: block;
     color: var(--caption-color);
