@@ -746,6 +746,12 @@ body.paged.size-legal .doc-content  { width: 215.9mm; min-height: 355.6mm; }
     .table-wrap {
         overflow: visible !important;
     }
+    /* The same holds for display math and code: a theme may give .math,
+       .katex or pre an `overflow-x: auto` for the screen, and Chromium then
+       prints a scrollbar track and arrows beside every tall equation. */
+    .math, .katex, .katex-display, mjx-container, pre {
+        overflow: visible !important;
+    }
     .table-wrap table,
     table {
         width: 100% !important;

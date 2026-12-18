@@ -456,3 +456,89 @@ def test_export_without_a_prior_application_exits_cleanly(tmp_path):
         f"exit code {proc.returncode & 0xFFFFFFFF:#010x}\n"
         f"{proc.stderr[-2000:]}"
     )
+
+
+# Display math as epy_hand prints a timber trace: tall aligned blocks and one
+# row wider than the text. Rendered through the real theme, whose screen CSS
+# gives .math an ``overflow-x: auto``.
+_MATH_SOURCE = Path(__file__).with_name("wide_display_math.md")
+_MATH_PROBE = (
+    "import sys\n"
+    "from pathlib import Path\n"
+    "from epy_reports import Report\n"
+    "source = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+    "fields = {key: 'probe' for key in ('title', 'author', 'chapter',\n"
+    "          'short_title', 'project_code', 'client')}\n"
+    "fields.update(language='en', revision='A', date='2026-12-18',\n"
+    "              version='0.1.0')\n"
+    "Report(source).to_pdf(Path(sys.argv[2]), language='en', fields=fields)\n"
+)
+
+
+def _scrollbar_drawings(pdf: Path) -> list[tuple[int, str]]:
+    """The scrollbar parts Chromium paints into a PDF: grey arrow triangles
+    and grey tracks about 12.8 pt wide (or tall, for a horizontal bar)."""
+    found = []
+    with fitz.open(pdf) as doc:
+        for number, page in enumerate(doc):
+            for drawing in page.get_drawings():
+                fill = drawing.get("fill")
+                if not fill or len({round(c, 3) for c in fill}) != 1:
+                    continue
+                if not 0.0 < fill[0] < 0.99:
+                    continue
+                kinds = [item[0] for item in drawing["items"]]
+                rect = drawing["rect"]
+                small, large = sorted((rect.width, rect.height))
+                if kinds == ["l", "l", "l"] and large < 8:
+                    found.append((number, "arrow"))
+                elif kinds == ["re"] and 10 < small < 16:
+                    found.append((number, "track"))
+    return found
+
+
+def test_display_math_prints_without_scrollbars(tmp_path):
+    """Real WebEngine and the real theme: aligned display math with a row
+    wider than the text must print with no scrollbar track or arrows (before
+    the print rule, Chromium drew both beside every block, gap H3)."""
+    env = dict(os.environ)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    package_src = str(Path(epy_reports.__file__).resolve().parents[1])
+    env["PYTHONPATH"] = os.pathsep.join(
+        p for p in (package_src, os.environ.get("PYTHONPATH", "")) if p
+    )
+    out = tmp_path / "math.pdf"
+    proc = subprocess.run(
+        [
+            sys.executable, "-X", "utf8", "-c", _MATH_PROBE,
+            str(_MATH_SOURCE), str(out),
+        ],
+        env=env, capture_output=True, text=True, timeout=240,
+    )
+    assert out.is_file(), proc.stderr[-2000:]
+    with fitz.open(out) as doc:
+        assert doc[0].get_drawings(), "the equation was not drawn"
+    assert _scrollbar_drawings(out) == []
+
+
+def test_the_scrollbar_detector_sees_chromium_scrollbars(tmp_path):
+    """The detector is checked against a PDF that carries the two parts."""
+    pdf = tmp_path / "bars.pdf"
+    with fitz.open() as doc:
+        page = doc.new_page()
+        shape = page.new_shape()
+        shape.draw_rect(fitz.Rect(500, 100, 512.8, 112.8))
+        shape.finish(fill=(0.945, 0.945, 0.945), color=None)
+        shape.draw_polyline(
+            [(504, 108), (506.6, 105), (509.2, 108), (504, 108)]
+        )
+        shape.finish(
+            fill=(0.639, 0.639, 0.639), color=None, closePath=False
+        )
+        shape.draw_rect(fitz.Rect(100, 100, 140, 140))
+        shape.finish(fill=(0.5, 0.5, 0.5), color=None)
+        shape.draw_rect(fitz.Rect(100, 200, 112.8, 260))
+        shape.finish(fill=(0.965, 0.965, 0.957), color=None)
+        shape.commit()
+        doc.save(pdf)
+    assert sorted(_scrollbar_drawings(pdf)) == [(0, "arrow"), (0, "track")]
