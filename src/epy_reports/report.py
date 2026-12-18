@@ -5,6 +5,7 @@ Moved out of the package facade (which is a wrap).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from epy_reports.epy_suite_connect._adapters.docs_bridge import (
@@ -162,18 +163,57 @@ class Report:
         )
         return out
 
-    def to_pdf(self, path: str | Path, *, timeout_ms: int = 60000) -> Path:
-        """Write a paginated PDF via Paged.js (needs PySide6)."""
-        from epy_reports._core._export._export_pdf import (
-            render_report_pdf,  # noqa: PLC0415
+    def to_pdf(
+        self,
+        path: str | Path,
+        *,
+        language: str,
+        fields: Mapping[str, str],
+        timeout_ms: int = 60000,
+    ) -> Path:
+        """Write a paginated PDF via Paged.js (needs PySide6).
+
+        The page carries the running header and footer of the identity, so
+        the document fields those slots print are required.
+
+        Args:
+            path: Where the PDF is written.
+            language: ``es`` or ``en``, the language of the fixed words.
+            fields: The document fields the identity's header and footer
+                tokens read (for example ``project_code``, ``chapter``,
+                ``revision``, ``date``, ``client``, ``version``,
+                ``author``, as the identity's profile requires).
+            timeout_ms: Per-pass Paged.js timeout.
+
+        Returns:
+            ``path`` as a ``Path``.
+
+        Raises:
+            Exception: The identity's door refuses, by name, a language it
+                does not publish or a field a header or footer token needs
+                that ``fields`` does not carry; no PDF is started.
+        """
+        from epy_export.epy_suite_connect import (  # noqa: PLC0415
+            page_chrome_css,
+            page_sheet_mm,
         )
 
+        from epy_reports._core._export._export_pdf import (  # noqa: PLC0415
+            render_report_pdf,
+        )
+
+        chrome = page_chrome_css(
+            self.theme_id, self.page_format, language=language, fields=fields
+        )
         out = Path(path)
         render_report_pdf(
             self.source,
             out,
             base_dir=self.base_dir,
             theme_css=self._theme_css(),
+            page_chrome=chrome,
+            sheet_mm=page_sheet_mm(self.theme_id, self.page_format),
+            language=language,
             page_bg=self._theme().css_vars.get("bg", ""),
             timeout_ms=timeout_ms,
         )

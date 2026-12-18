@@ -22,7 +22,6 @@ from epy_export.epy_suite_connect import (
     parse_header_cells,
 )
 
-_PAGE_SIZES = {"letter": "Letter", "a4": "A4", "legal": "Legal"}
 
 def render_report_pdf(
     source: str,
@@ -30,6 +29,9 @@ def render_report_pdf(
     *,
     base_dir: Path | None,
     theme_css: str,
+    page_chrome: str,
+    sheet_mm: tuple[float, float],
+    language: str,
     page_bg: str = "",
     timeout_ms: int = 60000,
 ) -> None:
@@ -43,10 +45,26 @@ def render_report_pdf(
     ``[[section-arabic]]`` boundary. When the Qt build emits no named
     destinations the first pass is kept as-is (single-pass fallback).
 
+    The sheet, the margins, the running header and footer, the page breaks
+    and the caption sides come from the identity (``page_chrome`` and
+    ``sheet_mm``, both read from the owner); the front matter ``page-size``
+    and ``margin`` keys do not drive this export.
+
     A ``cover-pdf`` declared in the front matter is joined at the front
     after the stamping, so it carries no page number; ``annexes`` are
     joined at the back before it, so they are numbered in continuity
     with the body, under a generated section that enters the index.
+
+    Args:
+        source: The Markdown document.
+        out_path: Where the PDF is written.
+        base_dir: Directory the document's relative paths resolve from.
+        theme_css: The document CSS of the identity.
+        page_chrome: ``epy_export``'s ``page_chrome_css`` of the identity.
+        sheet_mm: The sheet ``(width, height)`` the owner declares.
+        language: ``es`` or ``en``, the language of the stamped fixed words.
+        page_bg: The page background colour painted edge to edge.
+        timeout_ms: Per-pass Paged.js timeout.
 
     Raises:
         FileNotFoundError: When a declared cover or annex is not on
@@ -70,6 +88,7 @@ def render_report_pdf(
         QElapsedTimer,
         QEventLoop,
         QMarginsF,
+        QSizeF,
         Qt,
         QUrl,
     )
@@ -82,13 +101,11 @@ def render_report_pdf(
     from epy_reports._core._export._renderer import (  # noqa: PLC0415, E501
         append_annex_section,
         inject_page_numbers,
-        normalize_page_size,
         render_markdown,
     )
 
     meta = parse_front_matter(source)
-    page_size = normalize_page_size(meta.get("page-size"))
-    lang = meta.get("lang", "en")
+    lang = language
     has_cover = is_truthy(meta.get("cover"))
 
     # Read before rendering: a mistyped path costs a message here, and
@@ -100,7 +117,7 @@ def render_report_pdf(
     app = application()
     export_html = render_markdown(
         source, base_dir=base_dir, theme_css=theme_css,
-        page_size=page_size, for_export=True,
+        for_export=True, page_chrome=page_chrome,
     )
 
     view = QWebEngineView()
@@ -108,11 +125,9 @@ def render_report_pdf(
     view.resize(820, 1060)
     view.show()
 
-    page_enum = getattr(
-        QPageSize.PageSizeId, _PAGE_SIZES.get(page_size, "Letter")
-    )
     layout = QPageLayout(
-        QPageSize(page_enum), QPageLayout.Orientation.Portrait,
+        QPageSize(QSizeF(*sheet_mm), QPageSize.Unit.Millimeter),
+        QPageLayout.Orientation.Portrait,
         QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter,
     )
 

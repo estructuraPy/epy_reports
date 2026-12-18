@@ -420,11 +420,9 @@ def _plotly_block(has_plotly_flag: bool) -> str:
     )
 
 
-# Page sizes as CSS ``@page { size }`` keywords.
-_PAGE_SIZE_CSS = {"letter": "letter", "a4": "A4", "legal": "legal"}
-
-# Default page margin shared by the paged preview and the PDF export.
-# Overridable from the front matter ``margin:`` key.
+# Default page margin of the paged preview (the PDF export takes its
+# sheet and margins from the identity). Overridable from the front matter
+# ``margin:`` key.
 DEFAULT_PAGE_MARGIN = "25mm"
 _MARGIN_RE = re.compile(r"^\d+(?:\.\d+)?(mm|cm|in|px|pt|pc|em|rem)?$")
 
@@ -451,7 +449,7 @@ def _margin_var_css(metadata: dict[str, str]) -> str:
     return f":root {{ --page-margin: {read_page_margin(metadata)}; }}\n"
 
 
-def _pagedjs_head(page_size: str, margin: str = DEFAULT_PAGE_MARGIN) -> str:
+def _pagedjs_head(page_chrome: str) -> str:
     """Return the export-only Paged.js block: page CSS, polyfill and runner.
 
     Used only for PDF export. ``window.PagedConfig.auto = false`` is set
@@ -459,12 +457,15 @@ def _pagedjs_head(page_size: str, margin: str = DEFAULT_PAGE_MARGIN) -> str:
     runner once MathJax has finished. Paged.js honours the ``@page`` margin
     on every page, places each ``float: footnote`` at the foot of its page,
     and reserves the space so notes never overlap the body.
+
+    Args:
+        page_chrome: The sheet, margins, running header and footer, page
+            breaks and captions of the identity, as ePy Export writes them
+            from the owner's declarations. This module declares none.
     """
-    size_key = (page_size or "").strip().lower()
-    size_css = _PAGE_SIZE_CSS.get(size_key, "letter")
     css = (
         "<style>\n"
-        f"@page {{ size: {size_css}; margin: {margin}; }}\n"
+        f"{page_chrome}"
         ".footnote { float: footnote; }\n"
         ".pagedjs_footnote_area { font-size: var(--caption-size, 10pt); }\n"
         ".pagedjs_footnote_area > div { padding-top: 0.4em; }\n"
@@ -720,6 +721,7 @@ def build_html_document(
     continuous: bool = False,
     plotly: bool = False,
     embed_images: bool = False,
+    page_chrome: str | None = None,
 ) -> str:
     """Assemble the final HTML document around a rendered body.
 
@@ -740,10 +742,10 @@ def build_html_document(
             CSS picks the right sheet dimensions. Unknown or missing
             values fall back to Letter. The class is always emitted (it
             is harmless when not paged).
-        for_export: When ``True``, inject the Paged.js engine and an
-            ``@page`` rule so the document is paginated for PDF export
-            (per-page margins, footnotes at the foot of their page). The
-            live preview leaves this off.
+        for_export: When ``True``, inject the Paged.js engine and the
+            ``@page`` rules (``page_chrome``) so the document is paginated
+            for PDF export (per-page margins, footnotes at the foot of
+            their page). The live preview leaves this off.
         continuous: When ``True``, hide the print/page structure (page
             breaks and index page numbers) so the HTML reads as one
             continuous web page. Used by the HTML export.
@@ -755,9 +757,15 @@ def build_html_document(
             ``<base>`` tag is emitted — a relocatable document must not
             anchor relative URLs (images OR ``#fragment`` index links,
             which ``<base>`` also captures) to a machine-specific path.
+        page_chrome: The identity's sheet, margins, header, footer, page
+            breaks and captions as CSS. Required when ``for_export`` is
+            set; unused otherwise.
 
     Returns:
         A complete, self-contained HTML5 document.
+
+    Raises:
+        ValueError: ``for_export`` is set and ``page_chrome`` is not given.
     """
     base_css = _load_base_css()
     meta = metadata or {}
@@ -775,8 +783,14 @@ def build_html_document(
     # the MathJax bundle so the runner can wait for typesetting first. The
     # margin comes from the front matter and is shared with the preview via
     # the ``--page-margin`` custom property below.
-    page_margin = read_page_margin(meta)
-    pagedjs = _pagedjs_head(size_key, page_margin) if for_export else ""
+    pagedjs = ""
+    if for_export:
+        if page_chrome is None:
+            raise ValueError(
+                "a PDF export needs page_chrome: the identity's sheet, "
+                "margins, header and footer"
+            )
+        pagedjs = _pagedjs_head(page_chrome)
     # The live preview restores its scroll position after a re-render; the
     # export paths (Paged.js PDF, standalone continuous HTML) carry no
     # restore hash, so the hook is preview-only.

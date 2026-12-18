@@ -8,7 +8,9 @@ Single public API for the suite (mirrors ``epy_slides.SlideDeck`` /
     report = Report.from_file("report.md", theme="corporate")
     report.to_html("report.html")    # continuous, self-contained web page
     report.to_docx("report.docx")    # Word, with the theme reference doc
-    report.to_pdf("report.pdf")      # paginated via Paged.js (needs PySide6)
+    report.to_pdf(                   # paginated via Paged.js (needs PySide6)
+        "report.pdf", language="es", fields={"project_code": "ESP-001"}
+    )
 
 The GUI application is ``epy_reports._design._ui.app:main``; the facade
 below is the importable, scriptable entry point and pulls in Qt only for

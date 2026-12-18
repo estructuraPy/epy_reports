@@ -7,6 +7,8 @@ import json
 from importlib import resources
 from pathlib import Path
 
+import pytest
+
 from epy_reports._core._export._renderer import render_markdown
 from epy_reports._core._export._template import (
     DEFAULT_PAGE_MARGIN,
@@ -249,7 +251,8 @@ def test_build_html_document_injects_plotly_bundle_when_flagged():
 def test_pagedjs_runner_gates_on_plotly_done():
     """The Paged.js runner and preview-restore hook wait for plotly too."""
     html = build_html_document(
-        "<p>Body</p>", None, "Test", for_export=True, plotly=True
+        "<p>Body</p>", None, "Test", for_export=True, plotly=True,
+        page_chrome="",
     )
     assert "window._plotly_done !== false" in html
 
@@ -361,11 +364,20 @@ def test_custom_margin_flows_to_preview_var():
     assert "--page-margin: 40mm;" in html
 
 
-def test_export_at_page_rule_uses_margin():
+def test_export_page_rules_come_from_the_page_chrome_only():
+    """The export carries the identity's chrome and declares no @page."""
     src = "---\nmargin: 40mm\n---\n\n# Title\n\nBody.\n"
-    html = render_markdown(src, for_export=True)
-    assert "margin: 40mm;" in html  # the @page rule
+    chrome = "@page { size: 100mm 200mm; margin: 11mm; }\n"
+    html = render_markdown(src, for_export=True, page_chrome=chrome)
+    assert chrome in html
+    # the front matter margin drives the preview variable only
+    assert html.count("margin: 40mm") == html.count("--page-margin: 40mm")
     assert "--page-margin: 40mm;" in html
+
+
+def test_an_export_without_page_chrome_is_refused():
+    with pytest.raises(ValueError, match="page_chrome"):
+        render_markdown("# T\n", for_export=True)
 
 
 _PLOTLY_MARKER = "GL_BUDGET"
@@ -387,6 +399,7 @@ def test_html_export_ships_the_lazy_shim(tmp_path):
 def test_pdf_export_stays_eager(tmp_path):
     html = build_html_document(
         body="<p>x</p>", base_dir=tmp_path, title="T", for_export=True,
+        page_chrome="",
     )
     assert _PLOTLY_MARKER not in html
 

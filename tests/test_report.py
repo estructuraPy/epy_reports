@@ -137,17 +137,31 @@ def test_to_docx_writes_a_real_word_document(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
-def test_to_pdf_forwards_source_and_theme_to_render_report_pdf(
-    tmp_path: Path,
-):
-    """to_pdf calls render_report_pdf with the report's own state."""
+# The fields the corporate report profile's header and footer read.
+PDF_FIELDS = {
+    "project_code": "ESP-001",
+    "short_title": "Memoria",
+    "brand": "B",
+    "chapter": "C",
+    "revision": "R",
+    "date": "D",
+    "client": "K",
+    "version": "V",
+    "author": "A",
+}
+
+
+def test_to_pdf_forwards_source_theme_and_page_chrome(tmp_path: Path):
+    """to_pdf calls render_report_pdf with the report's state and chrome."""
     out = tmp_path / "out.pdf"
     report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
 
     with patch(
         "epy_reports._core._export._export_pdf.render_report_pdf"
     ) as fake_render:
-        result = report.to_pdf(out, timeout_ms=1234)
+        result = report.to_pdf(
+            out, language="es", fields=PDF_FIELDS, timeout_ms=1234
+        )
 
     assert result == out
     fake_render.assert_called_once()
@@ -158,19 +172,49 @@ def test_to_pdf_forwards_source_and_theme_to_render_report_pdf(
     assert kwargs["theme_css"] == report._theme_css()
     assert kwargs["page_bg"] == report._theme().css_vars.get("bg", "")
     assert kwargs["timeout_ms"] == 1234
+    assert kwargs["language"] == "es"
+    assert kwargs["sheet_mm"] == (215.9, 279.4)
+    chrome = kwargs["page_chrome"]
+    assert "@page" in chrome and "ESP-001" in chrome
 
 
 def test_to_pdf_default_timeout_is_sixty_seconds(tmp_path: Path):
     """The documented default timeout (60000ms) is actually passed through."""
-    out = tmp_path / "out.pdf"
-    report = Report(SAMPLE_MD, base_dir=tmp_path)
+    report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
 
     with patch(
         "epy_reports._core._export._export_pdf.render_report_pdf"
     ) as fake_render:
-        report.to_pdf(out)
+        report.to_pdf(tmp_path / "o.pdf", language="en", fields=PDF_FIELDS)
 
     assert fake_render.call_args.kwargs["timeout_ms"] == 60000
+
+
+def test_to_pdf_refuses_a_missing_field_by_name_before_rendering(
+    tmp_path: Path,
+):
+    """A header token without its field stops the PDF; nothing renders."""
+    report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
+    fields = {k: v for k, v in PDF_FIELDS.items() if k != "project_code"}
+
+    with patch(
+        "epy_reports._core._export._export_pdf.render_report_pdf"
+    ) as fake_render, pytest.raises(Exception, match="project_code"):
+        report.to_pdf(tmp_path / "o.pdf", language="es", fields=fields)
+
+    fake_render.assert_not_called()
+
+
+def test_to_pdf_refuses_a_language_the_owner_does_not_publish(tmp_path: Path):
+    """No default language: an unknown one is refused, nothing renders."""
+    report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
+
+    with patch(
+        "epy_reports._core._export._export_pdf.render_report_pdf"
+    ) as fake_render, pytest.raises(Exception, match="fr"):
+        report.to_pdf(tmp_path / "o.pdf", language="fr", fields=PDF_FIELDS)
+
+    fake_render.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

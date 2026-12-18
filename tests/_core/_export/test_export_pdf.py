@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import os
 import subprocess
 import sys
@@ -153,6 +154,14 @@ _PNG_BYTES = base64.b64decode(
 )
 
 
+_render = functools.partial(
+    render_report_pdf,
+    page_chrome="@page { size: 215.9mm 279.4mm; margin: 25mm; }\n",
+    sheet_mm=(215.9, 279.4),
+    language="es",
+)
+
+
 def _write_small_pdf(path: Path, n_pages: int = 1) -> None:
     _write_fake_pdf(path, n_pages)
 
@@ -166,7 +175,7 @@ def _write_small_pdf(path: Path, n_pages: int = 1) -> None:
 def test_missing_cover_pdf_raises_before_any_rendering(tmp_path):
     source = "---\ntitle: T\ncover-pdf: ghost.pdf\n---\n\nBody.\n"
     with pytest.raises(FileNotFoundError):
-        render_report_pdf(
+        _render(
             source, tmp_path / "out.pdf",
             base_dir=tmp_path, theme_css="",
         )
@@ -183,7 +192,7 @@ def test_dropped_annexes_block_sequence_raises_valueerror(tmp_path):
         "---\ntitle: T\nannexes:\n  - uno.pdf\n  - dos.pdf\n---\n\nBody.\n"
     )
     with pytest.raises(ValueError, match="annexes"):
-        render_report_pdf(
+        _render(
             source, tmp_path / "out.pdf",
             base_dir=tmp_path, theme_css="",
         )
@@ -201,7 +210,7 @@ def test_no_named_destinations_falls_back_to_single_pass(
 ):
     _install_fake_webview(monkeypatch, pages=3)
     out = tmp_path / "out.pdf"
-    render_report_pdf(
+    _render(
         "# Title\n\nBody text.\n", out,
         base_dir=tmp_path, theme_css="",
     )
@@ -223,7 +232,7 @@ def test_no_named_destinations_with_cover_starts_page_two(
     with page-numbers on, which would raise if start_page were invalid."""
     _install_fake_webview(monkeypatch, pages=2)
     out = tmp_path / "out.pdf"
-    render_report_pdf(
+    _render(
         "---\ncover: true\npage-numbers: true\n---\n\n# T\n\nBody.\n",
         out, base_dir=tmp_path, theme_css="",
     )
@@ -249,7 +258,7 @@ def test_named_destinations_trigger_second_pass(qapp, tmp_path, monkeypatch):
         },
     )
     out = tmp_path / "out.pdf"
-    render_report_pdf(
+    _render(
         "# Title\n\nBody.\n", out, base_dir=tmp_path, theme_css="",
     )
     assert out.exists()
@@ -267,7 +276,7 @@ def test_named_destinations_trigger_second_pass(qapp, tmp_path, monkeypatch):
 def test_pass1_print_failure_raises_runtimeerror(qapp, tmp_path, monkeypatch):
     _install_fake_webview(monkeypatch, print_ok=False)
     with pytest.raises(RuntimeError, match="pass 1"):
-        render_report_pdf(
+        _render(
             "# T\n\nBody.\n", tmp_path / "out.pdf",
             base_dir=tmp_path, theme_css="",
         )
@@ -283,7 +292,7 @@ def test_pass2_print_failure_raises_runtimeerror(qapp, tmp_path, monkeypatch):
         epy_export, "extract_anchor_pages", lambda pdf_path: {"fig-a": 1}
     )
     with pytest.raises(RuntimeError, match="pass 2"):
-        render_report_pdf(
+        _render(
             "# T\n\nBody.\n", tmp_path / "out.pdf",
             base_dir=tmp_path, theme_css="",
         )
@@ -313,7 +322,7 @@ def test_missing_final_output_raises_runtimeerror(qapp, tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "exists", fake_exists)
     with pytest.raises(RuntimeError, match="did not complete"):
-        render_report_pdf(
+        _render(
             "# T\n\nBody.\n", out, base_dir=tmp_path, theme_css="",
         )
 
@@ -335,7 +344,7 @@ def test_watermark_header_footer_and_metadata_are_stamped(
         "---\n\n# T\n\nBody.\n"
     )
     out = tmp_path / "out.pdf"
-    render_report_pdf(source, out, base_dir=tmp_path, theme_css="")
+    _render(source, out, base_dir=tmp_path, theme_css="")
     assert out.exists()
 
     import pypdf
@@ -351,7 +360,7 @@ def test_page_bg_is_stamped_when_theme_declares_one(
 ):
     _install_fake_webview(monkeypatch, pages=1)
     out = tmp_path / "out.pdf"
-    render_report_pdf(
+    _render(
         "# T\n\nBody.\n", out,
         base_dir=tmp_path, theme_css="", page_bg="#f0f0f0",
     )
@@ -365,7 +374,7 @@ def test_watermark_path_not_a_file_is_skipped(qapp, tmp_path, monkeypatch):
     _install_fake_webview(monkeypatch, pages=1)
     source = '---\nwatermark: "does-not-exist.png"\n---\n\n# T\n\nBody.\n'
     out = tmp_path / "out.pdf"
-    render_report_pdf(source, out, base_dir=tmp_path, theme_css="")
+    _render(source, out, base_dir=tmp_path, theme_css="")
     assert out.exists()
 
 
@@ -387,7 +396,7 @@ def test_cover_and_annexes_are_joined(qapp, tmp_path, monkeypatch):
         "---\n\n# T\n\nBody.\n"
     )
     out = tmp_path / "out.pdf"
-    render_report_pdf(source, out, base_dir=tmp_path, theme_css="")
+    _render(source, out, base_dir=tmp_path, theme_css="")
     assert out.exists()
 
     import pypdf
@@ -410,7 +419,7 @@ def test_view_is_destroyed_before_the_export_returns(
     """The deferred deletion is delivered, not left for a loop that never
     runs: the C++ view is gone when ``render_report_pdf`` returns."""
     _install_fake_webview(monkeypatch, pages=2)
-    render_report_pdf(
+    _render(
         "# T\n\nBody.\n", tmp_path / "out.pdf",
         base_dir=tmp_path, theme_css="",
     )
@@ -425,7 +434,8 @@ _EXPORT_PROBE = (
     "from epy_reports._core._export._export_pdf import render_report_pdf\n"
     "out = Path(sys.argv[1])\n"
     "render_report_pdf('# Hello\\n\\nBody.\\n', out, base_dir=None,\n"
-    "                  theme_css='')\n"
+    "                  theme_css='', page_chrome='@page { size: letter; }',\n"
+    "                  sheet_mm=(215.9, 279.4), language='es')\n"
     "assert out.is_file()\n"
 )
 

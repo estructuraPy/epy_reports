@@ -38,10 +38,20 @@ def qapp():
     return _app
 
 
+_CHROME_STUB = "@page { size: 215.9mm 279.4mm; margin: 25mm; }\n"
+_SHEET_STUB = (215.9, 279.4)
+
+
 @pytest.fixture
 def tab(qapp):
     """Build a MarkdownTab and clean up its preview temp dir."""
     t = MarkdownTab()
+    # The export reads its chrome from the owner; most tests are about the
+    # flow around it, so the chrome is a fixed sheet. The real reader is
+    # exercised by the ``_page_chrome`` tests below.
+    t._page_chrome = lambda meta: (
+        _CHROME_STUB, _SHEET_STUB, "es"
+    )
     try:
         yield t
     finally:
@@ -949,18 +959,53 @@ def test_refresh_preview_does_not_raise(tab):
     tab.refresh_preview()  # exercises the language-switch re-render hook
 
 
-def test_page_layout_maps_each_page_size(qapp):
-    from PySide6.QtGui import QPageLayout, QPageSize
+def test_page_layout_is_the_sheet_of_the_owner(qapp):
+    from PySide6.QtGui import QPageLayout
 
-    for key, page_id in (
-        ("letter", QPageSize.PageSizeId.Letter),
-        ("a4", QPageSize.PageSizeId.A4),
-        ("legal", QPageSize.PageSizeId.Legal),
-        ("unknown", QPageSize.PageSizeId.Letter),
-    ):
-        layout = MarkdownTab._page_layout(key)
-        assert layout.pageSize().id() == page_id
-        assert layout.orientation() == QPageLayout.Orientation.Portrait
+    layout = MarkdownTab._page_layout((215.9, 279.4))
+    size = layout.pageSize().size(QPageSize.Unit.Millimeter)
+    assert (round(size.width(), 1), round(size.height(), 1)) == (215.9, 279.4)
+    assert layout.orientation() == QPageLayout.Orientation.Portrait
+
+
+_FIELDS = {
+    "project_code": "ESP-001",
+    "short_title": "Memoria",
+    "brand": "B",
+    "chapter": "C",
+    "revision": "R",
+    "date": "D",
+    "client": "K",
+    "version": "V",
+    "author": "A",
+    "lang": "es",
+}
+
+
+def test_page_chrome_is_read_from_the_owner(tab):
+    tab.set_page_identity("corporate", "report")
+    chrome, sheet, language = MarkdownTab._page_chrome(tab, _FIELDS)
+    assert "ESP-001" in chrome and "@page" in chrome
+    assert sheet == (215.9, 279.4) and language == "es"
+
+
+def test_page_chrome_refuses_a_window_without_identity(tab):
+    with pytest.raises(ValueError, match="identity"):
+        MarkdownTab._page_chrome(tab, _FIELDS)
+
+
+def test_page_chrome_refuses_a_document_without_lang(tab):
+    tab.set_page_identity("corporate", "report")
+    fields = {k: v for k, v in _FIELDS.items() if k != "lang"}
+    with pytest.raises(ValueError, match="lang"):
+        MarkdownTab._page_chrome(tab, fields)
+
+
+def test_page_chrome_refuses_a_missing_field_by_name(tab):
+    tab.set_page_identity("corporate", "report")
+    fields = {k: v for k, v in _FIELDS.items() if k != "project_code"}
+    with pytest.raises(ValueError, match="project_code"):
+        MarkdownTab._page_chrome(tab, fields)
 
 
 def test_poll_position_queries_the_view(tab):
@@ -1448,25 +1493,6 @@ def test_eq_kind():
 # ---------------------------------------------------------------------------
 # export page-layout helper returns the expected QPageSize.PageSizeId
 # ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize(
-    ("key", "expected_id"),
-    [
-        ("letter", QPageSize.PageSizeId.Letter),
-        ("a4", QPageSize.PageSizeId.A4),
-        ("legal", QPageSize.PageSizeId.Legal),
-        ("junk", QPageSize.PageSizeId.Letter),
-    ],
-)
-def test_page_layout_uses_expected_page_size_id(
-    qapp, key: str, expected_id: QPageSize.PageSizeId
-):
-    """``_page_layout`` returns a layout with the matching PageSizeId."""
-    from epy_reports._design._ui.tab import MarkdownTab
-
-    layout = MarkdownTab._page_layout(key)
-    assert layout.pageSize().id() == expected_id
-
 
 class _StandInOwner:
     """The calls the export door makes of the owner of the vocabulary."""

@@ -21,6 +21,8 @@ from epy_export.epy_suite_connect import (
     image_markdown,
     is_truthy,
     next_label_suffix,
+    page_chrome_css,
+    page_sheet_mm,
     parse_front_matter,
     parse_header_cells,
     primary_placeholder,
@@ -29,6 +31,7 @@ from epy_export.epy_suite_connect import (
 )
 from PySide6.QtCore import (
     QMarginsF,
+    QSizeF,
     Qt,
     QTimer,
     QUrl,
@@ -140,6 +143,7 @@ class MarkdownTab(EditorTabMixin, QWidget):
         self._suppress_change = False
         self._theme_css: str = ""
         self._page_bg: str = ""
+        self._page_identity: tuple[str, str] | None = None
         self._paged = False
         self._preview_tmp_dir: Path | None = None
         self._preview_finalizer: weakref.finalize
@@ -273,6 +277,47 @@ class MarkdownTab(EditorTabMixin, QWidget):
         # Same document, only the theme changed — keep the scroll position.
         self._render_now(preserve=True)
 
+    def set_page_identity(self, identity_id: str, page_format: str) -> None:
+        """Record the identity and page format the PDF export lays out in.
+
+        Args:
+            identity_id: The identity the owner publishes.
+            page_format: The page format id the document is laid out in.
+        """
+        self._page_identity = (identity_id, page_format)
+
+    def _page_chrome(
+        self, meta: dict[str, str]
+    ) -> tuple[str, tuple[float, float], str]:
+        """Return the chrome, the sheet and the language of the export.
+
+        The running header and footer read their fields from the document's
+        front matter; nothing is defaulted.
+
+        Args:
+            meta: The front matter of the document.
+
+        Returns:
+            ``(page_chrome, sheet_mm, language)``.
+
+        Raises:
+            ValueError: The identity was not set, the front matter has no
+                ``lang``, or the owner refuses a field or the language.
+        """
+        if self._page_identity is None:
+            raise ValueError("a PDF export needs the identity of the window")
+        if "lang" not in meta:
+            raise ValueError("a PDF export needs 'lang' in the front matter")
+        identity_id, page_format = self._page_identity
+        language = meta["lang"]
+        return (
+            page_chrome_css(
+                identity_id, page_format, language=language, fields=meta
+            ),
+            page_sheet_mm(identity_id, page_format),
+            language,
+        )
+
     def refresh_preview(self) -> None:
         """Re-render the preview in place, keeping the scroll position.
 
@@ -339,8 +384,7 @@ class MarkdownTab(EditorTabMixin, QWidget):
         meta = parse_front_matter(text)
         footer_text = meta.get("footer", "")
         page_numbers = is_truthy(meta.get("page-numbers"))
-        lang = meta.get("lang", "en")
-        page_size = normalize_page_size(meta.get("page-size"))
+        page_chrome, sheet_mm, lang = self._page_chrome(meta)
         header_cells = parse_header_cells(meta.get("header"))
         has_cover = is_truthy(meta.get("cover"))
 
@@ -387,8 +431,8 @@ class MarkdownTab(EditorTabMixin, QWidget):
             title=title,
             theme_css=self._theme_css,
             paged=False,
-            page_size=page_size,
             for_export=True,
+            page_chrome=page_chrome,
         )
 
         tmp_dir = Path(tempfile.mkdtemp(prefix="epy_reports_pdf_"))
@@ -496,7 +540,7 @@ class MarkdownTab(EditorTabMixin, QWidget):
                     Qt.ConnectionType.SingleShotConnection,
                 )
                 self.view.page().printToPdf(
-                    str(out_pdf), self._page_layout(page_size)
+                    str(out_pdf), self._page_layout(sheet_mm)
                 )
 
             def on_loaded(ok: bool) -> None:
@@ -566,34 +610,24 @@ class MarkdownTab(EditorTabMixin, QWidget):
         load_and_print(export_html, pass1_pdf, after_pass1)
 
     @staticmethod
-    def _page_layout(page_size: str) -> QPageLayout:
+    def _page_layout(sheet_mm: tuple[float, float]) -> QPageLayout:
         """Return a portrait page layout with zero printer margin.
 
-        Paged.js already lays out every page with the 30 mm ``@page``
-        margin, so the printer margin MUST be zero — otherwise the two
-        stack (30 mm + 30 mm) and the PDF prints with a 60 mm margin. The
-        theme background is painted edge to edge after export by
+        Paged.js already lays out every page with the identity's ``@page``
+        margin, so the printer margin MUST be zero, otherwise the two
+        stack. The theme background is painted edge to edge after export by
         :func:`epy_export.add_page_background`.
 
         Args:
-            page_size: Page-size key (``letter`` / ``a4`` / ``legal``).
-                Unknown or missing values fall back to Letter.
+            sheet_mm: The sheet ``(width, height)`` the owner declares.
 
         Returns:
-            A :class:`QPageLayout` using the matching
-            :class:`QPageSize.PageSizeId`.
+            A :class:`QPageLayout` of that sheet.
         """
-        ids = {
-            "letter": QPageSize.PageSizeId.Letter,
-            "a4":     QPageSize.PageSizeId.A4,
-            "legal":  QPageSize.PageSizeId.Legal,
-        }
-        size_id = ids.get(normalize_page_size(page_size), ids["letter"])
-        margins = QMarginsF(0.0, 0.0, 0.0, 0.0)
         return QPageLayout(
-            QPageSize(size_id),
+            QPageSize(QSizeF(*sheet_mm), QPageSize.Unit.Millimeter),
             QPageLayout.Orientation.Portrait,
-            margins,
+            QMarginsF(0.0, 0.0, 0.0, 0.0),
             QPageLayout.Unit.Millimeter,
         )
 

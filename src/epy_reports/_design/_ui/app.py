@@ -989,6 +989,14 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                 2000,
             )
 
+    def _style_tab(self, tab: MarkdownTab) -> None:
+        """Give ``tab`` the document theme, identity and page format."""
+        tab.set_page_identity(self._current_theme.id, self._page_format)
+        tab.set_theme_css(
+            document_css(self._document_theme),
+            self._document_theme.css_vars.get("bg", ""),
+        )
+
     def _refresh_document_theme(self) -> None:
         """Rebuild the document theme and push its CSS to every tab.
 
@@ -1008,6 +1016,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         for i in range(self.tabs.count()):
             widget = self.tabs.widget(i)
             if isinstance(widget, MarkdownTab):
+                widget.set_page_identity(theme.id, self._page_format)
                 widget.set_theme_css(css, page_bg)
 
     def _open_appearance_gallery(self, axis: str) -> None:
@@ -1272,10 +1281,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             cursor.endEditBlock()
             # Repaint the preview immediately so the cover, logo and
             # watermark reflect the new properties without waiting.
-            tab.set_theme_css(
-                document_css(self._document_theme),
-                self._document_theme.css_vars.get("bg", ""),
-            )
+            self._style_tab(tab)
         # Keep the page-size radio + preview in sync with any change.
         self._sync_page_size_menu()
         self.statusBar().showMessage(
@@ -1567,10 +1573,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
     def _create_tab(self) -> MarkdownTab:
         """Instantiate a new MarkdownTab and wire its signals."""
         tab = MarkdownTab(self)
-        tab.set_theme_css(
-            document_css(self._document_theme),
-            self._document_theme.css_vars.get("bg", ""),
-        )
+        self._style_tab(tab)
         tab.set_paged(self._paged_enabled)
         tab.dirtyChanged.connect(
             lambda _flag, t=tab: self._refresh_tab_title(t)

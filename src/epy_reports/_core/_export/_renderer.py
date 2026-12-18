@@ -1348,6 +1348,7 @@ def render_markdown(
     for_export: bool = False,
     continuous: bool = False,
     embed_images: bool = False,
+    page_chrome: str | None = None,
 ) -> str:
     """Render Quarto/Pandoc-flavoured Markdown ``source`` to an HTML page.
 
@@ -1387,10 +1388,16 @@ def render_markdown(
             emitted, so the document stays intact when moved or shared
             on its own. Export-only — the live preview keeps ``<base>``
             resolution instead of re-encoding images on every render.
+        page_chrome: The identity's sheet, margins, header, footer, page
+            breaks and captions as CSS (``epy_export``'s
+            ``page_chrome_css``). Required with ``for_export``.
 
     Returns:
         A standalone HTML5 document ready for the preview pane or to
         be written to disk.
+
+    Raises:
+        ValueError: ``for_export`` is set and ``page_chrome`` is not given.
     """
     metadata = parse_front_matter(source)
     if metadata.get("title"):
@@ -1435,4 +1442,5 @@ def render_markdown(
         continuous=continuous,
         plotly=plotly_flag,
         embed_images=embed_images,
+        page_chrome=page_chrome,
     )
