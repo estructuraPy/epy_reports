@@ -237,3 +237,43 @@ def test_checks_without_numbers_are_refused_never_computed(monkeypatch):
     )
     with pytest.raises(ValueError, match="without demand"):
         analysis_bridge.memo_markdown("t.epyson", **_ARGS)
+
+
+def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
+    """A real kernel, recorded with ``record_check`` and read back from file.
+
+    The fire bending check of epy_timber records demand, capacity, unit and
+    DCR; the memo must print exactly those, never recompute them.
+    """
+    from epy_export import load_backend
+
+    timber = load_backend("epy_timber", why="run a real kernel")
+    timber_door = load_backend(
+        "epy_timber.epy_suite_connect", why="record its trace"
+    )
+    analysis = load_backend(
+        "epy_analysis.epy_suite_connect", why="write the traces file"
+    )
+    result = timber.check_fire_resistance(
+        b_m=0.140, d_m=0.235, fire_resistance_min=30.0, Fb_MPa=24.0,
+        Fv_MPa=2.5, Mu_kNm=5.0, exposed_faces=3, product_type="glulam",
+        standard="nds_2018",
+    )
+    trace = timber_door.record_fire_trace(
+        result, standard_id="nds_2018", Fb_MPa=24.0, Mu_kNm=5.0
+    )
+    verdict = trace.recorded[-1]
+    capacity = verdict.check.capacity
+    assert capacity == trace.recorded[-2].result.value
+    path = analysis.write_traces_file(tmp_path, {"B1": trace}, "0.0.1")
+
+    text = analysis_bridge.memo_markdown(
+        path, language="en", project_name="Probe", element_kind="beam",
+        standard_id="nds_2018", library="epy_timber",
+    )
+
+    assert "| demand | 5 | kN*m |" in text
+    assert f"| capacity | {capacity:.6g} | kN*m |" in text
+    assert f"DCR: **{result.dcr_bending:.3f}**" in text
+    assert "Status: **SAFE**" in text
+    assert "2018awca" in text
