@@ -1012,6 +1012,13 @@ def test_page_chrome_refuses_a_missing_field_by_name(tab):
         MarkdownTab._page_chrome(tab, fields)
 
 
+def test_page_chrome_refuses_a_blank_field_by_name(tab):
+    tab.set_page_identity("corporate", "report")
+    fields = {**_FIELDS, "project_code": "  "}
+    with pytest.raises(ValueError, match="project_code"):
+        MarkdownTab._page_chrome(tab, fields)
+
+
 def test_poll_position_queries_the_view(tab):
     """_poll_position reaches the page() is not None branch with a real
     (offscreen) QWebEngineView, and does not raise."""

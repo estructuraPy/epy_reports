@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDockWidget,
     QFileDialog,
+    QInputDialog,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -94,6 +95,13 @@ SUPPORTED_EXTENSIONS = {".md", ".markdown", ".qmd"}
 FILE_FILTER = "Markdown / Quarto (*.md *.markdown *.qmd);;All files (*)"
 
 AUTOSAVE_INTERVAL_MS = 30_000
+
+DOCUMENT_FIELDS = ("brand", "project_code", "short_title")
+"""Front-matter fields the running header and footer read, besides ``lang``.
+
+They are the document identity the user declares once (File menu); a new
+document carries them, and a field nobody declared is named, never filled.
+"""
 
 _GUIDE_STEPS = (
     (
@@ -340,6 +348,11 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         self.act_new = QAction("New", self)
         self.act_new.setShortcut(QKeySequence.StandardKey.New)
         self.act_new.triggered.connect(self._new_tab)
+
+        self.act_document_identity = QAction("Document identity...", self)
+        self.act_document_identity.triggered.connect(
+            self._declare_document_identity
+        )
 
         self.act_open = QAction("Open...", self)
         self.act_open.setShortcut(QKeySequence.StandardKey.Open)
@@ -677,6 +690,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         self.file_menu = QMenu("&File", self)
         self.file_menu.addAction(self.act_new)
         self.file_menu.addAction(self.act_open)
+        self.file_menu.addAction(self.act_document_identity)
         self.file_menu.addSeparator()
         self.file_menu.addAction(self.act_save)
         self.file_menu.addAction(self.act_save_as)
@@ -1148,8 +1162,6 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
 
     def _save_template(self) -> None:
         """Capture current config and save it under a chosen name."""
-        from PySide6.QtWidgets import QInputDialog  # noqa: PLC0415
-
         name, ok = QInputDialog.getText(
             self, "Save template", "Template name:"
         )
@@ -1674,10 +1686,48 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         if editor is not None:
             editor.setFocus()
 
+    def _declared_fields(self) -> dict[str, str]:
+        """Return the document identity the user declared, by field."""
+        return {
+            name: str(self._settings.value(f"document/{name}", "")).strip()
+            for name in DOCUMENT_FIELDS
+        }
+
+    def _declare_document_identity(self) -> None:
+        """Ask for each document field and keep the answers."""
+        declared = self._declared_fields()
+        for name in DOCUMENT_FIELDS:
+            value, ok = QInputDialog.getText(
+                self,
+                i18n.tr("Document identity"),
+                name.replace("_", " ").capitalize() + ":",
+                text=declared[name],
+            )
+            if ok:
+                self._settings.setValue(f"document/{name}", value.strip())
+
     def _new_tab(self) -> MarkdownTab:
-        """Create an empty untitled tab and focus it."""
+        """Create an untitled tab with a complete front matter and focus it.
+
+        The front matter carries ``lang`` (the application language) and
+        the declared document fields. A field nobody declared is written
+        empty so it is visible by name in the editor, and the status bar
+        names it: export refuses it until it is filled.
+        """
         tab = self._create_tab()
-        tab.set_initial_text("", path=None)
+        declared = self._declared_fields()
+        lines = [f"lang: {i18n.current_language()}"]
+        lines += [f"{name}: {declared[name]}" for name in DOCUMENT_FIELDS]
+        tab.set_initial_text(
+            "---\n" + "\n".join(lines) + "\n---\n\n", path=None
+        )
+        missing = [name for name in DOCUMENT_FIELDS if not declared[name]]
+        if missing:
+            self.statusBar().showMessage(
+                i18n.tr("Fill in before exporting: {fields}").format(
+                    fields=", ".join(missing)
+                )
+            )
         return tab
 
     def _open_dialog(self) -> None:

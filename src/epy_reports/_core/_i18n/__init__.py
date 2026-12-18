@@ -102,6 +102,11 @@ _ES: dict[str, str] = {
     # --- File menu ---
     "New": "Nuevo",
     "Open...": "Abrir...",
+    "Document identity...": "Identidad del documento...",
+    "Document identity": "Identidad del documento",
+    "Fill in before exporting: {fields}": (
+        "Complete antes de exportar: {fields}"
+    ),
     "Save": "Guardar",
     "Save As...": "Guardar como...",
     "Reload": "Recargar",

@@ -148,7 +148,41 @@ def test_new_tab_adds_a_tab(window):
     tab = window._new_tab()
     assert window.tabs.count() == before + 1
     assert window._current_tab() is tab
-    assert tab.text() == ""
+    assert tab.text().startswith("---\nlang: en\nbrand: \n")
+    assert "Fill in before exporting: brand, project_code, short_title" in (
+        window.statusBar().currentMessage()
+    )
+
+
+def test_new_tab_carries_the_declared_document_identity(window):
+    """A declared field fills the front matter and is not reported missing."""
+    for name, value in (
+        ("brand", "ACME"),
+        ("project_code", "PRJ-1"),
+        ("short_title", "Memo"),
+    ):
+        window._settings.setValue(f"document/{name}", value)
+    window.statusBar().clearMessage()
+    tab = window._new_tab()
+    assert tab.text() == (
+        "---\nlang: en\nbrand: ACME\nproject_code: PRJ-1\n"
+        "short_title: Memo\n---\n\n"
+    )
+    assert window.statusBar().currentMessage() == ""
+
+
+def test_document_identity_dialog_keeps_the_answers(window, monkeypatch):
+    """The File-menu action stores each answer; a cancel stores nothing."""
+    answers = iter([("ACME", True), ("PRJ-1", True), ("ignored", False)])
+    monkeypatch.setattr(
+        app_mod.QInputDialog, "getText", lambda *a, **k: next(answers)
+    )
+    window._declare_document_identity()
+    assert window._declared_fields() == {
+        "brand": "ACME",
+        "project_code": "PRJ-1",
+        "short_title": "",
+    }
 
 
 def test_open_path_rejects_missing_file(window, tmp_path):
@@ -2681,7 +2715,7 @@ def test_assistant_apply_inserts_at_the_caret(window):
     """The apply callback inserts the proposal into the active buffer."""
     tab = window._new_tab()
     assert window._assistant_apply("Proposed text.") is True
-    assert tab.editor.toPlainText() == "Proposed text."
+    assert "Proposed text." in tab.editor.toPlainText()
 
 
 # ---------------------------------------------------------------------------

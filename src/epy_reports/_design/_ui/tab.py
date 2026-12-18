@@ -312,7 +312,10 @@ class MarkdownTab(EditorTabMixin, QWidget):
         language = meta["lang"]
         return (
             page_chrome_css(
-                identity_id, page_format, language=language, fields=meta
+                identity_id,
+                page_format,
+                language=language,
+                fields={k: v for k, v in meta.items() if v.strip()},
             ),
             page_sheet_mm(identity_id, page_format),
             language,
