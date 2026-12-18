@@ -118,6 +118,9 @@ class _Step:
         self.locus_kind = "equation"
         self.locus = "F2-1"
 
+    def to_record(self):
+        return {"id": self.step_id}
+
 
 class _Trace:
     def __init__(self, steps, catalog=("lib", "cat")):
@@ -154,6 +157,10 @@ class _MemoDoor(_Door):
     def MemoCheck(self, **kwargs):  # noqa: N802
         return SimpleNamespace(**kwargs)
 
+    def render_trace_check(self, record, language, unit_map=None):
+        self.hand_call = (record, language, unit_map)
+        return SimpleNamespace(to_markdown=lambda: f"HAND {record['id']}")
+
 
 def _memo(monkeypatch, traces, gaps=()):
     fake = _MemoDoor(traces, gaps)
@@ -188,6 +195,8 @@ def test_a_memo_check_carries_the_numbers_the_trace_stored(monkeypatch):
     assert check.input_units == {"demand": "kN", "capacity": "kN"}
     assert check.name == "v/en"
     assert check.code_refs == ["AISC360_22, equation F2-1"]
+    assert check.calc_markdown == "HAND v"
+    assert fake.hand_call == ({"id": "v"}, "en", {})
 
 
 def test_each_check_prints_its_own_unit(monkeypatch):
@@ -272,8 +281,8 @@ def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
         standard_id="nds_2018", library="epy_timber",
     )
 
-    assert "| demand | 5 | kN*m |" in text
-    assert f"| capacity | {capacity:.6g} | kN*m |" in text
-    assert f"DCR: **{result.dcr_bending:.3f}**" in text
-    assert "Status: **SAFE**" in text
+    assert r"\text{Demand} &= 5\,\mathrm{kN}·\mathrm{m}" in text
+    assert f"\\text{{Capacity}} &= {capacity:.5g}" in text
+    assert f"= {result.dcr_bending:.4f}" in text
+    assert "Overall status:** SAFE" in text
     assert "2018awca" in text

@@ -8,14 +8,19 @@ report class (and the heavy modules behind it) when the door is imported.
 from __future__ import annotations
 
 import importlib
+from typing import Any
 
 __all__ = ["__getattr__"]
 
 _LAZY = {"Report": "epy_reports.report"}
 
 
-def __getattr__(name: str) -> object:
-    """Resolve a published entry point on first access."""
+def __getattr__(name: str) -> Any:  # noqa: ANN401 - a lazy door serves classes of every kind
+    """Resolve a published entry point on first access.
+
+    The result is typed ``Any`` so a caller's ``Report(...)`` and
+    ``.to_pdf(...)`` are not refused as calls on ``object``.
+    """
     module = _LAZY.get(name)
     if module is None:
         raise AttributeError(f"module has no attribute {name!r}")

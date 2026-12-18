@@ -27,6 +27,9 @@ LEVELS: Final[dict[str, tuple[str, str]]] = {
 MEMO_DOOR: Final[str] = "epy_docs.epy_suite_connect"
 """The door through which epy_docs publishes the calculation memo."""
 
+HAND_DOOR: Final[str] = "epy_hand.epy_suite_connect"
+"""The door through which epy_hand renders a check as a hand calculation."""
+
 #: Trace verdict -> memo status. The trace only knows pass and fail; the
 #: memo's graded classes in between are never guessed from a ratio.
 MEMO_STATUS: Final[dict[str, str]] = {"pass": "SAFE", "fail": "FAILURE"}
@@ -110,6 +113,7 @@ def memo_markdown(
     """
     trace_door = load_backend(ANALYSIS_DOOR, why="read the calculation traces")
     docs = load_backend(MEMO_DOOR, why="write the calculation memo")
+    hand = load_backend(HAND_DOOR, why="render the hand calculation")
     memos: list[str] = []
     for element_id, trace in trace_door.read_traces_file(traces_file).items():
         if trace.trace_catalog is None:
@@ -120,7 +124,7 @@ def memo_markdown(
                 f"Trace {element_id!r} has check steps without demand, "
                 f"capacity and DCR: {list(gaps)}."
             )
-        checks = _memo_checks(trace_door, docs, trace, language)
+        checks = _memo_checks(trace_door, docs, hand, trace, language)
         if not checks:
             continue
         memo = docs.CalcMemo(
@@ -136,7 +140,7 @@ def memo_markdown(
 
 
 def _memo_checks(
-    trace_door: Any, docs: Any, trace: Any, language: str
+    trace_door: Any, docs: Any, hand: Any, trace: Any, language: str
 ) -> list[Any]:
     """Return the memo checks of the check steps of one trace."""
     catalog = trace_door.load_trace_catalog(*trace.trace_catalog)
@@ -149,18 +153,22 @@ def _memo_checks(
         refs = [
             f"{step.cite_key}, {step.locus_kind} {step.locus}"
         ] if step.cite_key else []
-        checks.append(
-            docs.MemoCheck(
-                name=name,
-                description=name,
-                formula_latex=step.symbol,
-                inputs={"demand": values.demand, "capacity": values.capacity},
-                input_units={"demand": values.unit, "capacity": values.unit},
-                result_value=values.dcr,
-                result_unit="",
-                dcr=values.dcr,
-                status=MEMO_STATUS[step.status],
-                code_refs=refs,
-            )
+        check = docs.MemoCheck(
+            name=name,
+            description=name,
+            formula_latex=step.symbol,
+            inputs={"demand": values.demand, "capacity": values.capacity},
+            input_units={"demand": values.unit, "capacity": values.unit},
+            result_value=values.dcr,
+            result_unit="",
+            dcr=values.dcr,
+            status=MEMO_STATUS[step.status],
+            code_refs=refs,
         )
+        # The memo prints the hand calculation in place of its own blocks;
+        # no unit map: the kernel's native units.
+        check.calc_markdown = hand.render_trace_check(
+            step.to_record(), language, unit_map={}
+        ).to_markdown()
+        checks.append(check)
     return checks
