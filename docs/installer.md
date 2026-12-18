@@ -130,7 +130,7 @@ sudo dpkg -i dist/epy-reports_0.4.1_all.deb
 ```
 
 `dpkg -i` is enough — the package's `postinst` pip-installs the Python
-runtime deps (PySide6, pypdf, reportlab). Do NOT run `apt-get install -f`:
+runtime deps (PySide6, PyMuPDF). Do NOT run `apt-get install -f`:
 it is unnecessary here and can hang if another half-configured package on
 the system has an interactive `postinst`.
 

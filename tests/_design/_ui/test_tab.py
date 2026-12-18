@@ -1155,7 +1155,7 @@ def test_render_into_view_shows_error_html_on_render_failure(tab, monkeypatch):
 # QWebEngineView through page-load / MathJax-ready / printToPdf signals.
 # tab.view is swapped for a fake that fires those same signals from a
 # QTimer (see test_export_pdf.py's module docstring for the rationale),
-# writing a REAL multi-page PDF via reportlab where the real view would
+# writing a REAL multi-page PDF via PyMuPDF where the real view would
 # have printed one. Stamping (header/footer/watermark/metadata/cover/
 # annexes) then runs through the REAL epy_export package against that
 # real PDF, exactly as in test_export_pdf.py.
@@ -1214,15 +1214,15 @@ class _FakeTabPage:
         return self._print_ok
 
     def printToPdf(self, path, _layout):  # noqa: N802 - Qt API name
-        from reportlab.pdfgen import canvas as _canvas
+        import fitz
 
         ok = self._next_print_result()
         if ok:
-            c = _canvas.Canvas(str(path))
-            for i in range(self._pages):
-                c.drawString(72, 720, f"Page {i + 1}")
-                c.showPage()
-            c.save()
+            with fitz.open() as doc:
+                for i in range(self._pages):
+                    page = doc.new_page(width=595, height=842)
+                    page.insert_text((72, 120), f"Page {i + 1}")
+                doc.save(str(path))
         self.pdfPrintingFinished.emit_later(path, ok)
 
 
@@ -1260,7 +1260,7 @@ def _pump_until(predicate, timeout: float = 5.0) -> None:
 
 def test_export_pdf_no_named_destinations_single_pass(tab, tmp_path):
     """A plain body with no anchors falls back to a single print pass
-    (real epy_export.extract_anchor_pages on a plain reportlab PDF
+    (real epy_export.extract_anchor_pages on a plain PDF
     genuinely finds none)."""
     tab.set_initial_text("# Title\n\nBody.\n", path=None)
     tab.view = _FakeTabView(pages=2)
@@ -1272,9 +1272,10 @@ def test_export_pdf_no_named_destinations_single_pass(tab, tmp_path):
     _pump_until(lambda: done)
     assert done == [(out, True)]
     assert out.is_file()
-    import pypdf
+    import fitz
 
-    assert len(pypdf.PdfReader(str(out)).pages) == 2
+    with fitz.open(str(out)) as pdf:
+        assert pdf.page_count == 2
 
 
 def test_export_pdf_with_named_destinations_two_pass(
@@ -1298,9 +1299,10 @@ def test_export_pdf_with_named_destinations_two_pass(
     tab.export_pdf(out, on_done=lambda target, ok: done.append((target, ok)))
     _pump_until(lambda: done)
     assert done == [(out, True)]
-    import pypdf
+    import fitz
 
-    assert len(pypdf.PdfReader(str(out)).pages) == 3
+    with fitz.open(str(out)) as pdf:
+        assert pdf.page_count == 3
 
 
 def test_export_pdf_pass1_failure_reports_not_ok(tab, tmp_path):
@@ -1331,12 +1333,12 @@ def test_export_pdf_joins_cover_and_annexes(tab, tmp_path):
     cover = tmp_path / "cover.pdf"
     annex = tmp_path / "annex.pdf"
     for pdf_path in (cover, annex):
-        from reportlab.pdfgen import canvas as _canvas
+        import fitz
 
-        c = _canvas.Canvas(str(pdf_path))
-        c.drawString(72, 720, "page")
-        c.showPage()
-        c.save()
+        with fitz.open() as blank:
+            page = blank.new_page(width=595, height=842)
+            page.insert_text((72, 120), "page")
+            blank.save(str(pdf_path))
 
     doc = tmp_path / "doc.md"
     source = (
@@ -1352,11 +1354,12 @@ def test_export_pdf_joins_cover_and_annexes(tab, tmp_path):
     tab.export_pdf(out, on_done=lambda target, ok: done.append((target, ok)))
     _pump_until(lambda: done)
     assert done == [(out, True)]
-    import pypdf
+    import fitz
 
     # 2 body pages + 1 annex (appended before stamping) + 1 cover
     # (prepended after stamping) = 4.
-    assert len(pypdf.PdfReader(str(out)).pages) == 4
+    with fitz.open(str(out)) as pdf:
+        assert pdf.page_count == 4
 
 
 def test_export_pdf_paints_page_background_when_theme_declares_one(
@@ -1451,12 +1454,13 @@ def test_export_pdf_stamps_watermark_header_footer_and_metadata(
     tab.export_pdf(out, on_done=lambda target, ok: done.append((target, ok)))
     _pump_until(lambda: done)
     assert done == [(out, True)]
-    import pypdf
+    import fitz
 
-    reader = pypdf.PdfReader(str(out))
-    assert reader.metadata is not None
-    assert reader.metadata.title == "Report"
-    assert reader.metadata.author == "A. Navarro"
+    with fitz.open(str(out)) as pdf:
+        meta = pdf.metadata
+    assert meta
+    assert meta["title"] == "Report"
+    assert meta["author"] == "A. Navarro"
 
 
 def test_empty_text_returns_one():

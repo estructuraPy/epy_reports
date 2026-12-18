@@ -601,8 +601,7 @@ página en **cero**.
 
 ## Estampar un PDF existente (sin GUI, sin Qt)
 
-Los ayudantes de pie, encabezado y fondo de página son `pypdf` +
-`reportlab` puros y funcionan en cualquier PDF:
+Los ayudantes de pie, encabezado y fondo de página son `PyMuPDF` puros y funcionan en cualquier PDF:
 
 ```python
 from pathlib import Path

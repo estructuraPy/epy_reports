@@ -14,8 +14,7 @@ following third-party components, each governed by its own license.
 | [linkify-it-py](https://github.com/tsutsu3/linkify-it-py) | MIT | Bare-URL detection for that parser. |
 | [Pygments](https://pygments.org/) | BSD-2-Clause | Syntax highlighting of code blocks (HTML classes and Word colours). |
 | [python-docx](https://github.com/python-openxml/python-docx) | MIT | Writes the exported Word document. |
-| [pypdf](https://github.com/py-pdf/pypdf) | BSD-3-Clause | Reads and rewrites the exported PDF to stamp footers / page numbers. |
-| [ReportLab](https://www.reportlab.com/) | BSD-3-Clause | Draws the footer overlay merged onto each exported PDF page. |
+| [PyMuPDF](https://pymupdf.readthedocs.io/) | AGPL-3.0 | Reads and rewrites the exported PDF to stamp footers, page numbers and watermarks. |
 | [Pillow](https://python-pillow.org/) | MIT-CMU | Build-time only (icon generation); not shipped in the application. |
 | [PyInstaller](https://pyinstaller.org/) | GPL-2.0 with bootloader exception | Build-time only; the exception explicitly permits distributing frozen applications under any license. |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | Inno Setup License | Build-time only (Windows installer compiler). |

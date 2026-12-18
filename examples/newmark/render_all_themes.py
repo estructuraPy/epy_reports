@@ -13,12 +13,12 @@ index blocks (TOC, LOF, LOT, LOE):
 
 1. **Pass 1** — render with ``paged=False`` (print-ready layout), export to a
    temporary PDF, then extract the anchor→page-number mapping from the PDF's
-   named destinations using :mod:`pypdf`.
+   named destinations using :mod:`pymupdf`.
 2. **Pass 2** — inject the page numbers into the HTML, reload, and export the
    final PDF.
 
 After the final PDF is written, the ``footer`` and ``page-numbers`` front-matter
-values are applied as a :mod:`reportlab` overlay via
+values are applied as a :mod:`pymupdf` overlay via
 :func:`epy_export.add_footer`, and the ``header`` cells (if present) via
 :func:`epy_export.add_header`.
 

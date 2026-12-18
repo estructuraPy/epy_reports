@@ -10,12 +10,12 @@ import sys
 from pathlib import Path
 
 import epy_export
+import fitz
 import pytest
 import shiboken6
 from PySide6 import QtWebEngineWidgets
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QApplication
-from reportlab.pdfgen import canvas as _canvas
 
 import epy_reports
 from epy_reports._core._export._export_pdf import render_report_pdf
@@ -43,11 +43,11 @@ def qapp():
 
 def _write_fake_pdf(path: Path, n_pages: int) -> None:
     """Write a real, valid N-page PDF -- what a real printToPdf would."""
-    c = _canvas.Canvas(str(path))
-    for i in range(n_pages):
-        c.drawString(72, 720, f"Page {i + 1}")
-        c.showPage()
-    c.save()
+    with fitz.open() as doc:
+        for i in range(n_pages):
+            page = doc.new_page(width=595, height=842)
+            page.insert_text((72, 120), f"Page {i + 1}")
+        doc.save(str(path))
 
 
 class _FakeSignal:
@@ -200,7 +200,7 @@ def test_dropped_annexes_block_sequence_raises_valueerror(tmp_path):
 
 # ---------------------------------------------------------------------------
 # Single-pass fallback: no named destinations in the printed PDF (a plain
-# reportlab PDF genuinely has none -- this is the REAL epy_export function,
+# plain PDF genuinely has none -- this is the REAL epy_export function,
 # not mocked)
 # ---------------------------------------------------------------------------
 
@@ -215,13 +215,12 @@ def test_no_named_destinations_falls_back_to_single_pass(
         base_dir=tmp_path, theme_css="",
     )
     assert out.exists()
-    import pypdf
-
-    reader = pypdf.PdfReader(str(out))
-    assert len(reader.pages) == 3
+    with fitz.open(str(out)) as reader:
+        pages, meta = reader.page_count, reader.metadata
+    assert pages == 3
     # Metadata is always stamped, even on the single-pass fallback.
-    assert reader.metadata is not None
-    assert reader.metadata.creator == "epy_reports"
+    assert meta
+    assert meta["creator"] == "epy_reports"
 
 
 def test_no_named_destinations_with_cover_starts_page_two(
@@ -262,10 +261,9 @@ def test_named_destinations_trigger_second_pass(qapp, tmp_path, monkeypatch):
         "# Title\n\nBody.\n", out, base_dir=tmp_path, theme_css="",
     )
     assert out.exists()
-    import pypdf
-
-    reader = pypdf.PdfReader(str(out))
-    assert len(reader.pages) == 4
+    with fitz.open(str(out)) as reader:
+        pages = reader.page_count
+    assert pages == 4
 
 
 # ---------------------------------------------------------------------------
@@ -347,12 +345,11 @@ def test_watermark_header_footer_and_metadata_are_stamped(
     _render(source, out, base_dir=tmp_path, theme_css="")
     assert out.exists()
 
-    import pypdf
-
-    reader = pypdf.PdfReader(str(out))
-    assert reader.metadata is not None
-    assert reader.metadata.title == "My Report"
-    assert reader.metadata.author == "A. Navarro"
+    with fitz.open(str(out)) as reader:
+        meta = reader.metadata
+    assert meta
+    assert meta["title"] == "My Report"
+    assert meta["author"] == "A. Navarro"
 
 
 def test_page_bg_is_stamped_when_theme_declares_one(
@@ -399,12 +396,11 @@ def test_cover_and_annexes_are_joined(qapp, tmp_path, monkeypatch):
     _render(source, out, base_dir=tmp_path, theme_css="")
     assert out.exists()
 
-    import pypdf
-
-    reader = pypdf.PdfReader(str(out))
+    with fitz.open(str(out)) as reader:
+        pages = reader.page_count
     # 2 body pages + 1 annex (appended before stamping) + 1 cover
     # (prepended after stamping) = 4.
-    assert len(reader.pages) == 4
+    assert pages == 4
 
 
 # ---------------------------------------------------------------------------

@@ -19,14 +19,13 @@ SRC = Path(__file__).resolve().parents[3] / "src"
 
 def _pdf(path: Path, pages: int = 1) -> Path:
     """Write a small real PDF, since the resolver checks the disk."""
-    from pypdf import PdfWriter
+    import fitz
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    writer = PdfWriter()
-    for _ in range(pages):
-        writer.add_blank_page(width=612.0, height=792.0)
-    with path.open("wb") as handle:
-        writer.write(handle)
+    with fitz.open() as doc:
+        for _ in range(pages):
+            doc.new_page(width=612.0, height=792.0)
+        doc.save(str(path))
     return path
 
 

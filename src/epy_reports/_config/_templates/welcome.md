@@ -587,8 +587,7 @@ then call `page.printToPdf(...)` with **zero** page margins.
 
 ## Stamping an existing PDF (no GUI, no Qt)
 
-The footer, header and page-background helpers are pure `pypdf` +
-`reportlab` and work on any PDF:
+The footer, header and page-background helpers are pure `PyMuPDF` and work on any PDF:
 
 ```python
 from pathlib import Path
