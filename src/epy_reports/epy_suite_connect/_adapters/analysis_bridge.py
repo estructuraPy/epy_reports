@@ -113,7 +113,6 @@ def memo_markdown(
     """
     trace_door = load_backend(ANALYSIS_DOOR, why="read the calculation traces")
     docs = load_backend(MEMO_DOOR, why="write the calculation memo")
-    hand = load_backend(HAND_DOOR, why="render the hand calculation")
     memos: list[str] = []
     for element_id, trace in trace_door.read_traces_file(traces_file).items():
         if trace.trace_catalog is None:
@@ -124,7 +123,7 @@ def memo_markdown(
                 f"Trace {element_id!r} has check steps without demand, "
                 f"capacity and DCR: {list(gaps)}."
             )
-        checks = _memo_checks(trace_door, docs, hand, trace, language)
+        checks = _memo_checks(trace_door, docs, trace, language)
         if not checks:
             continue
         memo = docs.CalcMemo(
@@ -140,9 +139,14 @@ def memo_markdown(
 
 
 def _memo_checks(
-    trace_door: Any, docs: Any, hand: Any, trace: Any, language: str
+    trace_door: Any, docs: Any, trace: Any, language: str
 ) -> list[Any]:
-    """Return the memo checks of the check steps of one trace."""
+    """Return the memo checks of the check steps of one trace.
+
+    Raises:
+        TraceUnavailableError: epy_hand cannot be reached; a memo never
+            loses its hand calculation silently.
+    """
     catalog = trace_door.load_trace_catalog(*trace.trace_catalog)
     checks: list[Any] = []
     for step in trace.recorded:
@@ -165,6 +169,13 @@ def _memo_checks(
             status=MEMO_STATUS[step.status],
             code_refs=refs,
         )
+        try:
+            hand = load_backend(HAND_DOOR, why="render the hand calculation")
+        except BackendUnavailableError as error:
+            raise TraceUnavailableError(
+                "epy_hand is required to render the hand calculation of "
+                f"check {step.step_id!r}: {error}"
+            ) from error
         # The memo prints the hand calculation in place of its own blocks;
         # no unit map: the kernel's native units.
         check.calc_markdown = hand.render_trace_check(

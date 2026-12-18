@@ -199,6 +199,28 @@ def test_a_memo_check_carries_the_numbers_the_trace_stored(monkeypatch):
     assert fake.hand_call == ({"id": "v"}, "en", {})
 
 
+def test_a_memo_without_epy_hand_is_refused_by_the_check_it_would_lose(
+    monkeypatch,
+):
+    values = SimpleNamespace(demand=1.0, capacity=2.0, dcr=0.5, unit="kN")
+    fake = _MemoDoor({"B1": _Trace([_Step("v", "check", "pass", values)])})
+
+    def load(module, *, why):
+        if module == analysis_bridge.HAND_DOOR:
+            raise analysis_bridge.BackendUnavailableError(
+                f"{module} is not installed"
+            )
+        return fake
+
+    monkeypatch.setattr(analysis_bridge, "load_backend", load)
+    with pytest.raises(
+        analysis_bridge.TraceUnavailableError,
+        match="epy_hand is required to render the hand calculation of check "
+        "'v'",
+    ):
+        analysis_bridge.memo_markdown("t.epyson", **_ARGS)
+
+
 def test_each_check_prints_its_own_unit(monkeypatch):
     force = SimpleNamespace(demand=1.0, capacity=2.0, dcr=0.5, unit="kN")
     stress = SimpleNamespace(demand=3.0, capacity=6.0, dcr=0.5, unit="MPa")

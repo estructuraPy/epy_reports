@@ -1500,10 +1500,9 @@ def main() -> None:
     tests_layout_violations = audit_tests_layout(LIB_ROOT)
     report_tests_layout(tests_layout_violations)
 
-    # Depth: level-1 folders are flat or foldered, level 2 is the deepest (src and tests)
-    depth_violations = audit_depth(LIB_ROOT / "src" / PACKAGE, "src") + audit_depth(
-        LIB_ROOT / "tests", "tests"
-    )
+    # Depth: level-1 folders are flat or foldered, level 2 is the deepest (src only: a tests
+    # folder may hold the mirror test of its package ``__init__`` beside its subfolders)
+    depth_violations = audit_depth(LIB_ROOT / "src" / PACKAGE, "src")
     if depth_violations:
         print(f"\n  DEPTH VIOLATIONS ({len(depth_violations)} total):")
         for v in depth_violations:

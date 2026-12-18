@@ -19,8 +19,15 @@ needs a display, before any toolkit loads.
 
 from __future__ import annotations
 
-from epy_reports.epy_suite_connect._studio._entry_points import (
-    __getattr__ as __getattr__,  # lazy ``Report``
+from typing import TYPE_CHECKING
+
+from epy_reports.epy_suite_connect._studio import (
+    _entry_points,
+    content,
+    diff,
+    restore,
+    version_diff,
+    versions,
 )
 from epy_reports.epy_suite_connect._studio._manifest import (
     StudioManifest,
@@ -32,8 +39,19 @@ from epy_reports.epy_suite_connect._studio._registration import (
     unregister,
 )
 
+
+def __getattr__(name: str) -> object:
+    """Serve ``Report`` (and any lazy entry point) on first access."""
+    return _entry_points.__getattr__(name)
+
+
+if TYPE_CHECKING:
+    # Type-checker view of the lazily served ``Report``: at run time the name
+    # is served by ``__getattr__`` above; pyright reads the real class.
+    from epy_reports.report import Report as Report
+
 __all__ = [
-    "Report",  # pyright: ignore[reportUnsupportedDunderAll]  # PEP 562 lazy name served by __getattr__, a dynamic boundary
+    "Report",
     "version_diff",
     "content",
     "diff",
@@ -45,4 +63,3 @@ __all__ = [
     "register",
     "unregister",
 ]
-from ._studio import content, diff, restore, version_diff, versions
