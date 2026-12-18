@@ -46,6 +46,7 @@ _SHEET_STUB = (215.9, 279.4)
 def tab(qapp):
     """Build a MarkdownTab and clean up its preview temp dir."""
     t = MarkdownTab()
+    real_view = t.view
     # The export reads its chrome from the owner; most tests are about the
     # flow around it, so the chrome is a fixed sheet. The real reader is
     # exercised by the ``_page_chrome`` tests below.
@@ -55,6 +56,9 @@ def tab(qapp):
     try:
         yield t
     finally:
+        # A test that swaps in a fake view leaves the real one holding the
+        # preview file open; cleanup must talk to the real one.
+        t.view = real_view
         t.cleanup_preview_tmp()
         # Flush the deferred delete NOW (see test_app.py): zombie tabs with
         # WebEngine previews crash Qt's native teardown at exit.
@@ -1104,6 +1108,10 @@ def test_cleanup_stops_waiting_when_the_view_never_answers(
     monkeypatch.setattr(tab_mod.shutil, "rmtree", _locked)
     tab.cleanup_preview_tmp()
     assert tab._preview_tmp_dir is None
+    # The folder the test held open on purpose goes back to the tab, so the
+    # fixture's own cleanup (with the real rmtree and view) removes it.
+    monkeypatch.undo()
+    tab._preview_tmp_dir = folder
 
 
 def test_preview_dir_is_one_per_tab_not_one_per_render(
