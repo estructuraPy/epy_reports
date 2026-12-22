@@ -764,9 +764,15 @@ body.paged.size-legal .doc-content  { width: 215.9mm; min-height: 355.6mm; }
         width: 100% !important;
         table-layout: fixed;
     }
+    /* A cell breaks at a space, or at a place a code span offers (after
+       an underscore, dot, comma or bracket); only a word with no such
+       place may be cut, and only when it cannot fit the column. */
     table th, table td {
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
         word-break: normal;
+    }
+    table th code, table td code {
+        overflow-wrap: normal;
     }
 }
 
@@ -786,7 +792,12 @@ mjx-container[display="true"] {
     text-align-last: center;
 }
 
-/* A step table is short: keep it whole, so a header never stands alone. */
+/* A table may break across pages: its rows stay whole, its header row
+   repeats on every page, and the heading before it stays with the first
+   rows (a table that was kept whole left the heading alone on a page). */
 .table-wrap {
-    break-inside: avoid;
+    break-inside: auto;
+}
+thead {
+    break-after: avoid;
 }

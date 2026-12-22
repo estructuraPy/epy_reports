@@ -1529,4 +1529,19 @@ def test_the_document_stylesheet_keeps_short_blocks_and_equations_in_place():
     )
     assert "text-align-last: start" in css  # no stretched one-line blocks
     assert 'mjx-container[display="true"]' in css  # equations stay centred
-    assert "break-inside: avoid" in css  # a step table is kept whole
+    assert "break-inside: avoid" in css  # a callout or a figure is kept whole
+
+
+def test_a_table_breaks_across_pages_and_a_cell_never_cuts_a_code_word():
+    from importlib import resources
+
+    css = (
+        resources.files("epy_reports._config._templates")
+        .joinpath("style.css")
+        .read_text(encoding="utf-8")
+    )
+    assert ".table-wrap {\n    break-inside: auto;" in css
+    assert "thead { display: table-header-group; }" in css
+    assert "thead {\n    break-after: avoid;" in css
+    assert "overflow-wrap: anywhere;\n        word-break: normal" not in css
+    assert "table td code {\n        overflow-wrap: normal;" in css
