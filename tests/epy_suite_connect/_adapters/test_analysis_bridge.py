@@ -304,7 +304,12 @@ def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
     )
 
     assert r"\text{Demand} &= 5\,\mathrm{kN}·\mathrm{m}" in text
-    assert f"\\text{{Capacity}} &= {capacity:.5g}" in text
+    # The kernel records how it reached the capacity, so the memo writes
+    # the formula, the substituted values, and then the kernel's own number.
+    after = text.split(r"\text{Capacity} &= ", 1)[1]
+    chain = after.split(r"\text{Demand-capacity ratio}", 1)[0]
+    assert chain.startswith(r"K_{fire} \cdot F_{b} \cdot S_{eff}")
+    assert f"&= {capacity:.5g}\\," in chain
     assert f"= {result.dcr_bending:.4f}" in text
     assert "Overall status:** SAFE" in text
     assert "2018awca" in text
