@@ -1530,7 +1530,13 @@ class _StandInOwner:
             raise ValueError("an empty diagram")
 
     def diagram_html(
-        self, kind: str, source: str, identity_id: str, language: str
+        self,
+        kind: str,
+        source: str,
+        identity_id: str,
+        language: str,
+        *,
+        searchable: bool = False,
     ) -> str:
         return (
             f"<figure data-id='{identity_id}' data-lang='{language}'>"

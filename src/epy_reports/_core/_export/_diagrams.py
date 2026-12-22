@@ -41,7 +41,30 @@ _LEGACY_FENCE_RE = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 
+_OWNER_FENCE_RE = re.compile(
+    r"^[ \t]*`{3,}[ \t]*\{?\.?(?P<form>mermaid|nomnoml|diagram)\b",
+    re.MULTILINE,
+)
+MISSING_OWNER = "epy_docs diagram renderer not installed"
+
 _active: str | None = None
+
+
+def _refuse_without_owner(source: str) -> None:
+    """Refuse, by name, a document that asks for a diagram it cannot draw.
+
+    Raises:
+        DiagramError: When ``source`` holds a ``mermaid``, ``nomnoml`` or
+            ``diagram <kind>`` fence and ePy Docs is not installed. A
+            diagram is never skipped without a word.
+    """
+    found = _OWNER_FENCE_RE.search(source)
+    if found is not None:
+        line = source.count("\n", 0, found.start()) + 1
+        raise DiagramError(
+            f"{found.group('form')} diagram at line {line}: "
+            f"{MISSING_OWNER} (install epy_export[docs])"
+        )
 
 
 def set_identity(theme_id: str) -> None:
@@ -102,19 +125,24 @@ def expand_owner_diagrams(source: str, language: str) -> str:
         language: ``"es"`` or ``"en"``, the language of the drawing's text.
 
     Returns:
-        The Markdown with each diagram fence expanded; unchanged when ePy
-        Docs is not available on this machine.
+        The Markdown with each diagram fence expanded; unchanged when it
+        holds no diagram fence.
 
     Raises:
-        DiagramError: Naming the line and kind of a fence the owner rejects.
+        DiagramError: Naming the line and kind of a fence the owner
+            rejects, or the missing renderer when ePy Docs is not
+            installed and the Markdown holds a ``mermaid``, ``nomnoml`` or
+            ``diagram`` fence.
     """
     if not epy_docs_available():
+        _refuse_without_owner(source)
         return source
     return expand_diagram_blocks(
         read_legacy_fences(source),
         diagram_owner(),
         diagram_identity(),
         language,
+        searchable=True,
     )
 
 
@@ -138,6 +166,7 @@ def expand_owner_diagram_images(
         DiagramError: Naming the line and kind of a fence the owner rejects.
     """
     if not epy_docs_available():
+        _refuse_without_owner(source)
         return source
     return expand_diagram_blocks_as_images(
         read_legacy_fences(source),
