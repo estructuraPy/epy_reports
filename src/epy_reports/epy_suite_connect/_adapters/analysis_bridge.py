@@ -38,9 +38,6 @@ HAND_DOOR: Final[str] = "epy_hand.epy_suite_connect"
 #: memo's graded classes in between are never guessed from a ratio.
 MEMO_STATUS: Final[dict[str, str]] = {"pass": "SAFE", "fail": "FAILURE"}
 
-TraceUnavailableError = BackendUnavailableError
-"""One condition, one name: epy_analysis cannot be reached."""
-
 
 def level_ids() -> tuple[str, ...]:
     """Return the report levels this bridge renders."""
@@ -67,7 +64,7 @@ def trace_markdown(
 
     Raises:
         ValueError: ``level`` is not one of :func:`level_ids`.
-        TraceUnavailableError: epy_analysis cannot be reached, or epy_hand
+        BackendUnavailableError: epy_analysis cannot be reached, or epy_hand
             cannot be reached for the ``step_by_step`` level.
     """
     if level not in LEVELS:
@@ -99,7 +96,7 @@ def _hand_markdown(door: Any, traces: dict[str, Any], edition: Any) -> str:
     every occurrence of a mapped unit, the substituted ones included.
 
     Raises:
-        TraceUnavailableError: epy_hand cannot be reached; the level never
+        BackendUnavailableError: epy_hand cannot be reached; the level never
             falls back to another writer.
     """
     hand = load_backend(HAND_DOOR, why="print the steps as hand calculations")
@@ -150,7 +147,7 @@ def memo_markdown(
         One memo per trace that has check steps, in file order.
 
     Raises:
-        TraceUnavailableError: epy_analysis or epy_docs cannot be reached.
+        BackendUnavailableError: epy_analysis or epy_docs cannot be reached.
         ValueError: A check step carries no demand, capacity and DCR.
     """
     trace_door = load_backend(ANALYSIS_DOOR, why="read the calculation traces")
@@ -186,7 +183,7 @@ def _memo_checks(
     """Return the memo checks of the check steps of one trace.
 
     Raises:
-        TraceUnavailableError: epy_hand cannot be reached; a memo never
+        BackendUnavailableError: epy_hand cannot be reached; a memo never
             loses its hand calculation silently.
     """
     catalog = trace_door.load_trace_catalog(*trace.trace_catalog)
@@ -196,9 +193,11 @@ def _memo_checks(
             continue
         values = step.check
         name = catalog.label(step.step_id, language)
-        refs = [
-            f"{step.cite_key}, {step.locus_kind} {step.locus}"
-        ] if step.cite_key else []
+        refs = (
+            [f"{step.cite_key}, {step.locus_kind} {step.locus}"]
+            if step.cite_key
+            else []
+        )
         check = docs.MemoCheck(
             name=name,
             description=name,
@@ -214,7 +213,7 @@ def _memo_checks(
         try:
             hand = load_backend(HAND_DOOR, why="render the hand calculation")
         except BackendUnavailableError as error:
-            raise TraceUnavailableError(
+            raise BackendUnavailableError(
                 "epy_hand is required to render the hand calculation of "
                 f"check {step.step_id!r}: {error}"
             ) from error

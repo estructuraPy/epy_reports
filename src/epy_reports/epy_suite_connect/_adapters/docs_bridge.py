@@ -43,7 +43,7 @@ from typing import Any
 
 from epy_export.epy_suite_connect import (
     DOCUMENT_TYPES,
-    EngineUnavailableError,
+    BackendUnavailableError,
     RenderOptions,
     appearances,
     format_ids,
@@ -64,13 +64,6 @@ STANDARD_FORMAT = "report"
 """Page-format id of the plain page: the report profile, which declares no
 composition. ``epy_export``'s ``format_ids`` publishes it with the composed
 formats."""
-
-# One condition, one name. "epy_docs is not installed" was raised here
-# as its own class and by epy_export as another, and a caller cannot
-# know which of two unrelated types to catch: it catches one and the
-# other escapes into a dialog as an unhandled exception. The name is
-# kept because it is the word this package's callers already use.
-BridgeUnavailableError = EngineUnavailableError
 
 
 def epy_docs_available() -> bool:
@@ -143,7 +136,7 @@ def load_identity(layout_id: str) -> LayoutIdentity:
         The identity, with every font role resolved to catalogue files.
 
     Raises:
-        BridgeUnavailableError: Naming what is missing, when ePy Docs
+        BackendUnavailableError: Naming what is missing, when ePy Docs
             cannot be reached.
     """
     door = load_backend(
@@ -166,7 +159,7 @@ def docs_asset(asset_id: str) -> Path:
         The absolute path of the file.
 
     Raises:
-        BridgeUnavailableError: Naming what is missing, when ePy Docs
+        BackendUnavailableError: Naming what is missing, when ePy Docs
             cannot be reached.
     """
     door = load_backend(IDENTITY_DOOR, why=f"resolve the asset {asset_id!r}")
@@ -184,7 +177,7 @@ def docx_reference(layout_id: str) -> Path | None:
         ``None`` when the owner declares no Word reference for the layout.
 
     Raises:
-        BridgeUnavailableError: Naming what is missing, when ePy Docs
+        BackendUnavailableError: Naming what is missing, when ePy Docs
             cannot be reached.
     """
     asset_id = f"docx_{layout_id}"
@@ -207,7 +200,7 @@ def symbol_categories(language: str) -> tuple[Any, ...]:
         ``name``, ``symbols`` of ``label``/``latex``/``tooltip``).
 
     Raises:
-        BridgeUnavailableError: When ePy Docs cannot be reached.
+        BackendUnavailableError: When ePy Docs cannot be reached.
     """
     door = load_backend(IDENTITY_DOOR, why="read the LaTeX symbol palette")
     return tuple(door.latex_symbol_categories(language))
@@ -217,7 +210,7 @@ def symbol_count() -> int:
     """Return how many symbols the owner's palette holds.
 
     Raises:
-        BridgeUnavailableError: When ePy Docs cannot be reached.
+        BackendUnavailableError: When ePy Docs cannot be reached.
     """
     door = load_backend(IDENTITY_DOOR, why="count the LaTeX symbols")
     return int(door.latex_symbol_count())
@@ -227,28 +220,10 @@ def find_symbols(needle: str, language: str) -> tuple[tuple[str, Any], ...]:
     """Return ``(category_id, symbol)`` pairs matching ``needle``.
 
     Raises:
-        BridgeUnavailableError: When ePy Docs cannot be reached.
+        BackendUnavailableError: When ePy Docs cannot be reached.
     """
     door = load_backend(IDENTITY_DOOR, why="search the LaTeX symbols")
     return tuple(door.find_latex_symbols(needle, language))
-
-
-def diagram_kind_of(source: str) -> str:
-    """Return the kind of ePy Docs diagram a Mermaid-style source is.
-
-    Args:
-        source: The text between the fences of a ``mermaid`` block.
-
-    Returns:
-        The kind id the owner decides.
-
-    Raises:
-        ValueError: The owner's refusal, unchanged, when the source is
-            empty, opens as no kind, or fits several.
-        BridgeUnavailableError: When ePy Docs cannot be reached.
-    """
-    door = load_backend(IDENTITY_DOOR, why="decide the kind of a diagram")
-    return str(door.diagram_kind_of(source))
 
 
 def applicable_page_formats() -> list[str]:
@@ -303,7 +278,7 @@ def render_document(
         evidence.
 
     Raises:
-        BridgeUnavailableError: When the engine cannot be reached.
+        BackendUnavailableError: When the engine cannot be reached.
         RenderFailedError: When it ran and produced nothing sound.
         ValueError: When no format was asked for, or the layout or the
             document kind is not one the family publishes.
@@ -322,7 +297,7 @@ def render_document(
         # install, it is something you buy, and the distinction between
         # "not bought" and "broken install" is the difference between
         # two completely different actions.
-        raise BridgeUnavailableError(
+        raise BackendUnavailableError(
             "ePy Docs is not available on this machine. It is a "
             "commercial add-on by ANM Ingenieria: "
             "https://www.anmingenieria.com/"

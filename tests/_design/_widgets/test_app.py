@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-from epy_export.epy_suite_connect import identity_ids
+from epy_export.epy_suite_connect import BackendUnavailableError, identity_ids
 from epy_export.epy_suite_connect import (
     list_templates as _tpl_list_templates,
 )
@@ -37,9 +37,7 @@ else:
 
 _app: QApplication | None = None
 
-_DOOR_BASE = (
-    "epy_export._core._files._templates._config_base_dir"
-)
+_DOOR_BASE = "epy_export._core._files._templates._config_base_dir"
 
 
 @pytest.fixture(scope="module")
@@ -88,9 +86,8 @@ def _teardown_window(win, qapp) -> None:
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     qapp.processEvents()
 
-_DOOR_BASE = (
-    "epy_export._core._files._templates._config_base_dir"
-)
+
+_DOOR_BASE = "epy_export._core._files._templates._config_base_dir"
 
 
 @pytest.fixture
@@ -133,8 +130,6 @@ def test_welcome_text_is_loaded():
     """The bundled welcome document is loaded at import time."""
     assert app_mod.WELCOME_TEXT
     assert "__EPY_LOGO__" not in app_mod.WELCOME_TEXT
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +231,8 @@ def test_save_current_as_writes_file(window, tmp_path):
     tab.editor.setPlainText("# Saved content\n")
     target = tmp_path / "out.md"
     with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
+        app_mod.QFileDialog,
+        "getSaveFileName",
         return_value=(str(target), ""),
     ):
         assert window._save_current_as() is True
@@ -249,7 +245,8 @@ def test_save_current_as_appends_md_suffix(window, tmp_path):
     tab.editor.setPlainText("body\n")
     target = tmp_path / "nosuffix"
     with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
+        app_mod.QFileDialog,
+        "getSaveFileName",
         return_value=(str(target), ""),
     ):
         window._save_current_as()
@@ -270,7 +267,8 @@ def test_save_current_falls_back_to_save_as(window, tmp_path):
     tab.set_initial_text("# Untitled body\n", path=None)
     target = tmp_path / "viasave.md"
     with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
+        app_mod.QFileDialog,
+        "getSaveFileName",
         return_value=(str(target), ""),
     ):
         assert window._save_current() is True
@@ -285,7 +283,8 @@ def test_reload_current_discards_changes(window, tmp_path):
     tab = window._current_tab()
     tab.editor.setPlainText("dirty edit")
     with patch.object(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         return_value=QMessageBox.StandardButton.Yes,
     ):
         window._reload_current()
@@ -346,12 +345,15 @@ def test_references_menu_lists_labels(window):
     """Buffer labels are grouped into the References menu."""
     tab = window._new_tab()
     tab.editor.setPlainText(
-        "## Section {#sec-intro}\n\n"
-        "![cap](x.png){#fig-one}\n"
+        "## Section {#sec-intro}\n\n![cap](x.png){#fig-one}\n"
     )
     window._populate_references_menu()
-    titles = [m.title() for m in window.references_menu.findChildren(type(
-        window.references_menu))]
+    titles = [
+        m.title()
+        for m in window.references_menu.findChildren(
+            type(window.references_menu)
+        )
+    ]
     # At least the Figures and Sections submenus exist.
     assert any("Fig" in t or "Sec" in t for t in titles)
 
@@ -421,9 +423,7 @@ def test_save_and_apply_template(window, tmp_path, monkeypatch):
     monkeypatch.setattr(_DOOR_BASE, lambda app: base)
 
     tab = window._new_tab()
-    tab.editor.setPlainText(
-        "---\ncsl: apa\nfooter: ACME\n---\n\nBody\n"
-    )
+    tab.editor.setPlainText("---\ncsl: apa\nfooter: ACME\n---\n\nBody\n")
     with patch(
         "PySide6.QtWidgets.QInputDialog.getText",
         return_value=("House Style", True),
@@ -447,7 +447,8 @@ def test_delete_template_confirmed(window, tmp_path, monkeypatch):
     _tpl_save_template(APP_NAME, "Temp", {"theme": "corporate"}, base_dir=base)
 
     with patch.object(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         return_value=QMessageBox.StandardButton.Yes,
     ):
         window._delete_template("Temp")
@@ -472,8 +473,7 @@ def test_edit_document_properties_writes_updates(window):
             return QDialog.DialogCode.Accepted
 
         def updates(self):
-            return [("title", "My Title", False),
-                    ("page-size", "a4", False)]
+            return [("title", "My Title", False), ("page-size", "a4", False)]
 
     with patch(
         "epy_reports._design._widgets.document_properties_dialog"
@@ -493,7 +493,8 @@ def test_link_bibliography_writes_field(window, tmp_path):
     tab = window._new_tab()
     tab.editor.setPlainText("# Doc\n")
     with patch.object(
-        app_mod.QFileDialog, "getOpenFileName",
+        app_mod.QFileDialog,
+        "getOpenFileName",
         return_value=(str(bib_file), ""),
     ):
         window._link_bibliography()
@@ -539,7 +540,8 @@ def test_export_html_writes_file(window, tmp_path):
     tab.editor.setPlainText("# HTML export\n\nBody.\n")
     target = tmp_path / "out.html"
     with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
+        app_mod.QFileDialog,
+        "getSaveFileName",
         return_value=(str(target), ""),
     ):
         window._export_html()
@@ -547,23 +549,28 @@ def test_export_html_writes_file(window, tmp_path):
     assert "HTML export" in html
 
 
-def test_export_html_failure_is_reported_not_swallowed(
-    window, tmp_path
-):
+def test_export_html_failure_is_reported_not_swallowed(window, tmp_path):
     """A render failure pops a modal and reports it in the status bar."""
     tab = window._new_tab()
     tab.editor.setPlainText("# HTML export\n")
     target = tmp_path / "out.html"
     # What breaks: a failed export looks exactly like a successful one.
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(target), ""),
-    ), patch.object(
-        app_mod, "render_markdown",
-        side_effect=RuntimeError("boom"),
-    ), patch.object(
-        app_mod.QMessageBox, "critical",
-    ) as crit:
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(target), ""),
+        ),
+        patch.object(
+            app_mod,
+            "render_markdown",
+            side_effect=RuntimeError("boom"),
+        ),
+        patch.object(
+            app_mod.QMessageBox,
+            "critical",
+        ) as crit,
+    ):
         window._export_html()
 
     assert crit.call_count == 1
@@ -574,23 +581,28 @@ def test_export_html_failure_is_reported_not_swallowed(
     assert window._exports_in_flight == 0
 
 
-def test_export_docx_failure_reaches_the_status_bar(
-    window, tmp_path
-):
+def test_export_docx_failure_reaches_the_status_bar(window, tmp_path):
     """A DOCX failure shows up on the status bar after the modal."""
     tab = window._new_tab()
     tab.editor.setPlainText("# DOCX export\n")
     target = tmp_path / "out.docx"
     # What breaks: a failed export looks exactly like a successful one.
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(target), ""),
-    ), patch.object(
-        app_mod, "export_docx",
-        side_effect=OSError("read-only"),
-    ), patch.object(
-        app_mod.QMessageBox, "critical",
-    ) as crit:
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(target), ""),
+        ),
+        patch.object(
+            app_mod,
+            "export_docx",
+            side_effect=OSError("read-only"),
+        ),
+        patch.object(
+            app_mod.QMessageBox,
+            "critical",
+        ) as crit,
+    ):
         window._export_docx()
 
     assert crit.call_count == 1
@@ -598,20 +610,23 @@ def test_export_docx_failure_reaches_the_status_bar(
     assert window._exports_in_flight == 0
 
 
-def test_export_html_success_says_nothing_about_failure(
-    window, tmp_path
-):
+def test_export_html_success_says_nothing_about_failure(window, tmp_path):
     """A successful HTML export stays away from failure language."""
     tab = window._new_tab()
     tab.editor.setPlainText("# HTML export\n\nBody.\n")
     target = tmp_path / "ok.html"
     # What breaks: the success path would show a failure notice.
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(target), ""),
-    ), patch.object(
-        app_mod.QMessageBox, "critical",
-    ) as crit:
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(target), ""),
+        ),
+        patch.object(
+            app_mod.QMessageBox,
+            "critical",
+        ) as crit,
+    ):
         window._export_html()
 
     assert target.exists()
@@ -636,10 +651,14 @@ def test_export_docx_invokes_export(window, tmp_path):
     tab = window._new_tab()
     tab.editor.setPlainText("# DOCX\n")
     target = tmp_path / "out.docx"
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(target), ""),
-    ), patch.object(app_mod, "export_docx") as exp:
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(target), ""),
+        ),
+        patch.object(app_mod, "export_docx") as exp,
+    ):
         window._export_docx()
     exp.assert_called_once()
     assert exp.call_args.args[1] == target
@@ -902,10 +921,14 @@ def test_export_docx_appends_suffix_when_missing(window, tmp_path):
     tab = window._new_tab()
     tab.editor.setPlainText("# x\n")
     target = tmp_path / "nosuffix"
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(target), ""),
-    ), patch.object(app_mod, "export_docx") as exp:
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(target), ""),
+        ),
+        patch.object(app_mod, "export_docx") as exp,
+    ):
         window._export_docx()
     assert exp.call_args.args[1] == tmp_path / "nosuffix.docx"
 
@@ -936,10 +959,14 @@ def test_export_pdf_appends_suffix_when_missing(window, tmp_path):
     tab = window._new_tab()
     tab.editor.setPlainText("# x\n")
     target = tmp_path / "nosuffix"
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(target), ""),
-    ), patch.object(MarkdownTab, "export_pdf") as exp:
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(target), ""),
+        ),
+        patch.object(MarkdownTab, "export_pdf") as exp,
+    ):
         window._export_pdf()
     assert exp.call_args.args[0] == tmp_path / "nosuffix.pdf"
     # export "started" (on_done was never invoked by the mock).
@@ -952,13 +979,19 @@ def test_export_pdf_bad_attachment_warns_and_stops(window, tmp_path):
     tab = window._new_tab()
     tab.editor.setPlainText("# x\n")
     target = tmp_path / "out.pdf"
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(target), ""),
-    ), patch.object(
-        MarkdownTab, "export_pdf",
-        side_effect=FileNotFoundError("ghost.pdf"),
-    ), patch.object(app_mod.QMessageBox, "warning") as warn:
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(target), ""),
+        ),
+        patch.object(
+            MarkdownTab,
+            "export_pdf",
+            side_effect=FileNotFoundError("ghost.pdf"),
+        ),
+        patch.object(app_mod.QMessageBox, "warning") as warn,
+    ):
         window._export_pdf()
     warn.assert_called_once()
     assert window._exports_in_flight == 0
@@ -976,7 +1009,8 @@ def test_reload_current_declined_keeps_dirty_buffer(window, tmp_path):
     tab = window._current_tab()
     tab.editor.setPlainText("dirty edit")
     with patch.object(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         return_value=QMessageBox.StandardButton.No,
     ):
         window._reload_current()
@@ -1030,12 +1064,16 @@ def test_new_bib_entry_links_a_fresh_bib_when_none_set(window, tmp_path):
         def exec(self):
             return QDialog.DialogCode.Rejected  # stop right after linking
 
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(bib_target), ""),
-    ), patch(
-        "epy_reports._design._widgets.bib_dialog.BibEntryDialog",
-        _FakeBibDialog,
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(bib_target), ""),
+        ),
+        patch(
+            "epy_reports._design._widgets.bib_dialog.BibEntryDialog",
+            _FakeBibDialog,
+        ),
     ):
         window._new_bib_entry()
     assert tab.bib_path() is not None
@@ -1086,10 +1124,10 @@ def test_resolve_reference_doc_refuses_when_epy_docs_is_unreachable(
     from epy_reports.epy_suite_connect._adapters import docs_bridge
 
     def _absent(module: str, *, why: str) -> object:
-        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
+        raise BackendUnavailableError(f"{why} needs {module}")
 
     monkeypatch.setattr(docs_bridge, "load_backend", _absent)
-    with pytest.raises(docs_bridge.BridgeUnavailableError):
+    with pytest.raises(BackendUnavailableError):
         window._resolve_reference_doc("corporate")
 
 
@@ -1099,16 +1137,20 @@ def test_export_docx_reports_an_unreachable_epy_docs(
     from epy_reports.epy_suite_connect._adapters import docs_bridge
 
     def _absent(module: str, *, why: str) -> object:
-        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
+        raise BackendUnavailableError(f"{why} needs {module}")
 
     monkeypatch.setattr(docs_bridge, "load_backend", _absent)
     tab = window._new_tab()
     tab.editor.setPlainText("# Doc\n")
     target = tmp_path / "out.docx"
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(target), ""),
-    ), patch.object(app_mod.QMessageBox, "critical") as critical:
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(target), ""),
+        ),
+        patch.object(app_mod.QMessageBox, "critical") as critical,
+    ):
         window._export_docx()
     critical.assert_called_once()
     assert not target.exists()
@@ -1117,8 +1159,6 @@ def test_export_docx_reports_an_unreachable_epy_docs(
 # ---------------------------------------------------------------------------
 # Themes: gallery / design-block picker / editor / delete
 # ---------------------------------------------------------------------------
-
-
 
 
 def _exec_choosing(item_id, result):
@@ -1239,8 +1279,6 @@ def test_a_custom_theme_is_used_as_it_is_and_disables_the_format_chooser(
     assert window._document_theme is not window._current_theme
 
 
-
-
 def test_the_startup_choice_prefers_the_default_then_the_last_choice():
     store = {"k_default": "b", "k": "c"}
     settings = _ScratchSettings()
@@ -1269,10 +1307,13 @@ def test_the_window_starts_on_the_stored_choices(qapp, monkeypatch):
 def test_apply_template_with_an_unknown_theme_warns(window):
 
     before = window._current_theme.id
-    with patch(
-        "epy_reports._design._widgets.app.load_template",
-        return_value={"theme": "ghost-theme"},
-    ), patch.object(app_mod.QMessageBox, "warning") as warn:
+    with (
+        patch(
+            "epy_reports._design._widgets.app.load_template",
+            return_value={"theme": "ghost-theme"},
+        ),
+        patch.object(app_mod.QMessageBox, "warning") as warn,
+    ):
         window._apply_template("ghost")
     warn.assert_called_once()
     assert "ghost-theme" in warn.call_args.args[2]
@@ -1300,9 +1341,10 @@ def test_a_template_stores_and_restores_the_page_format(
         return_value=("Laid out", True),
     ):
         window._save_template()
-    assert _tpl_load_template(APP_NAME, "Laid out", base_dir=base)[
-        "page_format"
-    ] == chosen
+    assert (
+        _tpl_load_template(APP_NAME, "Laid out", base_dir=base)["page_format"]
+        == chosen
+    )
 
     window._apply_page_format(STANDARD_FORMAT, persist=False)
     window._apply_template("Laid out")
@@ -1314,10 +1356,13 @@ def test_apply_template_with_an_unknown_page_format_warns(window):
     """An id the catalogue lacks is reported and the format stays."""
 
     before = window._page_format
-    with patch(
-        "epy_reports._design._widgets.app.load_template",
-        return_value={"page_format": "ghost-fmt"},
-    ), patch.object(app_mod.QMessageBox, "warning") as warn:
+    with (
+        patch(
+            "epy_reports._design._widgets.app.load_template",
+            return_value={"page_format": "ghost-fmt"},
+        ),
+        patch.object(app_mod.QMessageBox, "warning") as warn,
+    ):
         window._apply_template("ghost")
     warn.assert_called_once()
     assert "ghost-fmt" in warn.call_args.args[2]
@@ -1329,9 +1374,13 @@ def test_apply_template_without_a_page_format_keeps_the_current_one(window):
 
     chosen = _composed_format()
     window._apply_page_format(chosen, persist=False)
-    with patch("epy_reports._design._widgets.app.load_template",
-        return_value={"theme": window._current_theme.id},
-    ), patch.object(app_mod.QMessageBox, "warning") as warn:
+    with (
+        patch(
+            "epy_reports._design._widgets.app.load_template",
+            return_value={"theme": window._current_theme.id},
+        ),
+        patch.object(app_mod.QMessageBox, "warning") as warn,
+    ):
         window._apply_template("old")
     warn.assert_not_called()
     assert window._page_format == chosen
@@ -1376,14 +1425,6 @@ def test_open_design_block_picker_cancelled_inserts_nothing(window):
     ):
         window._open_design_block_picker()
     assert tab.editor.toPlainText() == ""
-
-
-
-
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -1451,21 +1492,30 @@ def test_save_template_cancelled_saves_nothing(window, tmp_path, monkeypatch):
 def test_save_template_failure_warns(window, tmp_path, monkeypatch):
 
     monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
-    with patch(
-        "PySide6.QtWidgets.QInputDialog.getText",
-        return_value=("Bad", True),
-    ), patch("epy_reports._design._widgets.app.save_template",
-        side_effect=OSError("disk full"),
-    ), patch.object(app_mod.QMessageBox, "warning") as warn:
+    with (
+        patch(
+            "PySide6.QtWidgets.QInputDialog.getText",
+            return_value=("Bad", True),
+        ),
+        patch(
+            "epy_reports._design._widgets.app.save_template",
+            side_effect=OSError("disk full"),
+        ),
+        patch.object(app_mod.QMessageBox, "warning") as warn,
+    ):
         window._save_template()
     warn.assert_called_once()
 
 
 def test_apply_template_load_failure_warns(window, monkeypatch):
 
-    with patch("epy_reports._design._widgets.app.load_template",
-        side_effect=FileNotFoundError("no such template"),
-    ), patch.object(app_mod.QMessageBox, "warning") as warn:
+    with (
+        patch(
+            "epy_reports._design._widgets.app.load_template",
+            side_effect=FileNotFoundError("no such template"),
+        ),
+        patch.object(app_mod.QMessageBox, "warning") as warn,
+    ):
         window._apply_template("ghost")
     warn.assert_called_once()
 
@@ -1485,7 +1535,8 @@ def test_apply_template_writes_header_as_raw_flow_sequence(
     monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
     _tpl_save_template(
         APP_NAME,
-        "WithHeader", {"theme": "corporate", "header": '["Left", "Right"]'}
+        "WithHeader",
+        {"theme": "corporate", "header": '["Left", "Right"]'},
     )
     tab = window._new_tab()
     tab.editor.setPlainText("# Body\n")
@@ -1498,7 +1549,8 @@ def test_delete_template_declined_keeps_it(window, tmp_path, monkeypatch):
     monkeypatch.setattr(_DOOR_BASE, lambda app: tmp_path)
     _tpl_save_template(APP_NAME, "Keep", {"theme": "corporate"})
     with patch.object(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         return_value=QMessageBox.StandardButton.No,
     ):
         window._delete_template("Keep")
@@ -1536,12 +1588,16 @@ def test_export_via_docs_prompts_to_save_dirty_untitled_buffer(window):
     declining aborts without ever building the dialog."""
     tab = window._new_tab()
     tab.editor.setPlainText("# dirty\n")
-    with patch.object(
-        QMessageBox, "question",
-        return_value=QMessageBox.StandardButton.Cancel,
-    ), patch(
-        "epy_reports._design._widgets.docs_export_dialog.DocsExportDialog"
-    ) as dlg_cls:
+    with (
+        patch.object(
+            QMessageBox,
+            "question",
+            return_value=QMessageBox.StandardButton.Cancel,
+        ),
+        patch(
+            "epy_reports._design._widgets.docs_export_dialog.DocsExportDialog"
+        ) as dlg_cls,
+    ):
         window._export_via_docs()
     dlg_cls.assert_not_called()
     assert window._exports_in_flight == 0
@@ -1583,7 +1639,8 @@ def test_print_document_cancelled_dialog_does_not_print(window):
     from PySide6.QtPrintSupport import QPrintDialog
 
     with patch.object(
-        QPrintDialog, "exec",
+        QPrintDialog,
+        "exec",
         return_value=QPrintDialog.DialogCode.Rejected,
     ):
         window._print_document()
@@ -1603,16 +1660,21 @@ def test_print_document_accepted_starts_an_async_print(window):
     printed = []
     tab = window._current_tab()
     real_page = tab.view.page()
-    with patch.object(
-        QPrintDialog, "exec",
-        return_value=QPrintDialog.DialogCode.Accepted,
-    ), patch.object(
-        type(real_page), "print",
-        lambda self, printer, cb: printed.append((printer, cb)),
-        create=True,  # QWebEnginePage.print is a runtime-only Qt addon
-        # method (registered when QtPrintSupport loads); it is not a
-        # real class attribute until then, so plain patch.object would
-        # refuse it with AttributeError.
+    with (
+        patch.object(
+            QPrintDialog,
+            "exec",
+            return_value=QPrintDialog.DialogCode.Accepted,
+        ),
+        patch.object(
+            type(real_page),
+            "print",
+            lambda self, printer, cb: printed.append((printer, cb)),
+            create=True,  # QWebEnginePage.print is a runtime-only Qt addon
+            # method (registered when QtPrintSupport loads); it is not a
+            # real class attribute until then, so plain patch.object would
+            # refuse it with AttributeError.
+        ),
     ):
         window._print_document()
     assert len(printed) == 1
@@ -1641,7 +1703,8 @@ def test_close_tab_at_declined_confirm_keeps_the_tab(window):
     tab.editor.setPlainText("dirty")
     index = window.tabs.indexOf(tab)
     with patch.object(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         return_value=QMessageBox.StandardButton.Cancel,
     ):
         window._close_tab_at(index)
@@ -1693,7 +1756,8 @@ def test_close_event_ignores_when_a_tab_declines_close(window):
 
     event = _FakeEvent()
     with patch.object(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         return_value=QMessageBox.StandardButton.Cancel,
     ):
         window.closeEvent(event)
@@ -1701,16 +1765,15 @@ def test_close_event_ignores_when_a_tab_declines_close(window):
     assert event.accepted is False
 
 
-def test_confirm_close_save_choice_delegates_to_save_current(
-    window, tmp_path
-):
+def test_confirm_close_save_choice_delegates_to_save_current(window, tmp_path):
     doc = tmp_path / "confirm.md"
     doc.write_text("old\n", encoding="utf-8")
     window.open_path(doc)
     tab = window._current_tab()
     tab.editor.setPlainText("new\n")
     with patch.object(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         return_value=QMessageBox.StandardButton.Save,
     ):
         assert window._confirm_close(tab) is True
@@ -2104,16 +2167,6 @@ def test_references_menu_lists_citations_from_linked_bib(window, tmp_path):
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
-
-
-
-
-
-
 # ---------------------------------------------------------------------------
 # Page view / autosave toggles
 # ---------------------------------------------------------------------------
@@ -2179,9 +2232,7 @@ def test_edit_document_properties_cancelled_writes_nothing(window):
     assert tab.editor.toPlainText() == "# Doc\n"
 
 
-def test_edit_document_properties_localizes_an_absolute_logo(
-    window, tmp_path
-):
+def test_edit_document_properties_localizes_an_absolute_logo(window, tmp_path):
     doc = tmp_path / "doc.md"
     doc.parent.mkdir(exist_ok=True)
     tab = window._new_tab()
@@ -2214,9 +2265,7 @@ def test_edit_document_properties_localizes_an_absolute_logo(
 # ---------------------------------------------------------------------------
 
 
-def test_new_bib_entry_accepted_appends_and_refreshes_menu(
-    window, tmp_path
-):
+def test_new_bib_entry_accepted_appends_and_refreshes_menu(window, tmp_path):
     from epy_export.epy_suite_connect import bibtex as bib  # noqa: PLC0415
 
     doc = tmp_path / "doc.md"
@@ -2261,7 +2310,8 @@ def test_export_html_appends_suffix_when_missing(window, tmp_path):
     tab.editor.setPlainText("# x\n")
     target = tmp_path / "nosuffix"
     with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
+        app_mod.QFileDialog,
+        "getSaveFileName",
         return_value=(str(target), ""),
     ):
         window._export_html()
@@ -2283,12 +2333,11 @@ def test_open_manual_reuses_the_manual_tab(window):
     assert tab.text() == app_mod.WELCOME_TEXT
 
 
-def test_open_manual_load_failure_warns_and_opens_no_tab(
-    window, monkeypatch
-):
+def test_open_manual_load_failure_warns_and_opens_no_tab(window, monkeypatch):
     before = window.tabs.count()
     monkeypatch.setattr(
-        app_mod, "_load_manual_text",
+        app_mod,
+        "_load_manual_text",
         lambda filename: (_ for _ in ()).throw(FileNotFoundError("gone")),
     )
     with patch.object(app_mod.QMessageBox, "warning") as warn:
@@ -2308,7 +2357,8 @@ def test_open_dialog_opens_every_selected_file(window, tmp_path):
     a.write_text("# A\n", encoding="utf-8")
     b.write_text("# B\n", encoding="utf-8")
     with patch.object(
-        app_mod.QFileDialog, "getOpenFileNames",
+        app_mod.QFileDialog,
+        "getOpenFileNames",
         return_value=([str(a), str(b)], ""),
     ):
         window._open_dialog()
@@ -2351,14 +2401,19 @@ def test_export_via_docs_save_declined_by_dialog_aborts(window):
     cancelled -- _save_current() returns False, and export aborts."""
     tab = window._new_tab()
     tab.editor.setPlainText("# dirty untitled\n")
-    with patch.object(
-        QMessageBox, "question",
-        return_value=QMessageBox.StandardButton.Save,
-    ), patch.object(
-        app_mod.QFileDialog, "getSaveFileName", return_value=("", "")
-    ), patch(
-        "epy_reports._design._widgets.docs_export_dialog.DocsExportDialog"
-    ) as dlg_cls:
+    with (
+        patch.object(
+            QMessageBox,
+            "question",
+            return_value=QMessageBox.StandardButton.Save,
+        ),
+        patch.object(
+            app_mod.QFileDialog, "getSaveFileName", return_value=("", "")
+        ),
+        patch(
+            "epy_reports._design._widgets.docs_export_dialog.DocsExportDialog"
+        ) as dlg_cls,
+    ):
         window._export_via_docs()
     dlg_cls.assert_not_called()
     assert window._exports_in_flight == 0
@@ -2374,14 +2429,21 @@ def test_export_via_docs_defensive_recheck_after_a_saveless_save(window):
     tab.editor.setPlainText("# dirty untitled\n")
     assert tab.path is None
 
-    with patch.object(
-        QMessageBox, "question",
-        return_value=QMessageBox.StandardButton.Save,
-    ), patch.object(
-        window, "_save_current", return_value=True,
-    ), patch(
-        "epy_reports._design._widgets.docs_export_dialog.DocsExportDialog"
-    ) as dlg_cls:
+    with (
+        patch.object(
+            QMessageBox,
+            "question",
+            return_value=QMessageBox.StandardButton.Save,
+        ),
+        patch.object(
+            window,
+            "_save_current",
+            return_value=True,
+        ),
+        patch(
+            "epy_reports._design._widgets.docs_export_dialog.DocsExportDialog"
+        ) as dlg_cls,
+    ):
         window._export_via_docs()
     dlg_cls.assert_not_called()
     assert window._exports_in_flight == 0
@@ -2424,12 +2486,15 @@ def test_export_via_docs_full_success_starts_a_worker(window, tmp_path):
         def connect(self, slot):
             pass
 
-    with patch(
-        "epy_reports._design._widgets.docs_export_dialog.DocsExportDialog",
-        _FakeDialog,
-    ), patch(
-        "epy_reports._design._widgets.docs_export_dialog._RenderWorker",
-        _FakeWorker,
+    with (
+        patch(
+            "epy_reports._design._widgets.docs_export_dialog.DocsExportDialog",
+            _FakeDialog,
+        ),
+        patch(
+            "epy_reports._design._widgets.docs_export_dialog._RenderWorker",
+            _FakeWorker,
+        ),
     ):
         window._export_via_docs()
     assert window._exports_in_flight == 1  # started; worker never finished
@@ -2461,9 +2526,7 @@ def test_the_guide_walks_the_document_steps(window, monkeypatch) -> None:
         "_edit_document_properties",
         lambda: calls.append("review"),
     )
-    monkeypatch.setattr(
-        window, "_export_pdf", lambda: calls.append("export")
-    )
+    monkeypatch.setattr(window, "_export_pdf", lambda: calls.append("export"))
     assert window.guide.step_names() == [
         "Document",
         "Write",
@@ -2540,6 +2603,7 @@ def test_open_demo_project_warns_when_the_demo_is_unavailable(
     window, monkeypatch
 ):
     """A missing demo warns and adds no tab."""
+
     def _unavailable():
         raise FileNotFoundError("gone")
 
@@ -2569,6 +2633,7 @@ def test_open_updates_opens_the_release_page(window, monkeypatch):
 
 def test_set_language_updates_an_installed_header(window):
     """When the header exists, a language switch relabels it too."""
+
     class _Header:
         def __init__(self):
             self.calls = []
@@ -2607,18 +2672,14 @@ def test_open_manual_creates_a_new_tab_when_the_manual_is_gone(window):
 # ---------------------------------------------------------------------------
 
 
-def test_build_assistant_does_nothing_when_unavailable(
-    window, monkeypatch
-):
+def test_build_assistant_does_nothing_when_unavailable(window, monkeypatch):
     """No epy_draft panel means no dock and no panel construction."""
-    from epy_reports.epy_suite_connect._studio_hooks import (
-        assistant as assistant_mod,
-    )
+    import epy_export.epy_suite_connect as assistant_mod
 
-    monkeypatch.setattr(assistant_mod, "available", lambda: False)
+    monkeypatch.setattr(assistant_mod, "assistant_available", lambda: False)
     monkeypatch.setattr(
         assistant_mod,
-        "create_panel",
+        "create_assistant_panel",
         lambda **kwargs: pytest.fail("create_panel must not be reached"),
     )
     window._build_assistant()  # must return before building the dock
@@ -2628,15 +2689,13 @@ def test_build_assistant_swallows_a_panel_construction_error(
     window, monkeypatch
 ):
     """A broken panel constructor is an optional capability, not a crash."""
-    from epy_reports.epy_suite_connect._studio_hooks import (
-        assistant as assistant_mod,
-    )
+    import epy_export.epy_suite_connect as assistant_mod
 
     def _broken_panel(**kwargs):
         raise RuntimeError("assistant exploded")
 
-    monkeypatch.setattr(assistant_mod, "available", lambda: True)
-    monkeypatch.setattr(assistant_mod, "create_panel", _broken_panel)
+    monkeypatch.setattr(assistant_mod, "assistant_available", lambda: True)
+    monkeypatch.setattr(assistant_mod, "create_assistant_panel", _broken_panel)
     window._build_assistant()  # must not raise
 
 
@@ -2654,9 +2713,7 @@ def test_assistant_context_is_empty_without_a_tab(window):
     }
 
 
-def test_assistant_context_reports_the_active_document(
-    window, tmp_path
-):
+def test_assistant_context_reports_the_active_document(window, tmp_path):
     """The context carries the title, text, selection and path of the tab."""
     doc = tmp_path / "report.md"
     doc.write_text("Hello world\n", encoding="utf-8")
@@ -2822,18 +2879,6 @@ def test_run_gui_studio_door_uses_the_shared_launcher(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 # ---------------------------------------------------------------------------
 # Manuals + about
 # ---------------------------------------------------------------------------
@@ -2850,9 +2895,12 @@ def test_open_manual_reuses_the_english_manual_tab(window):
 def test_open_manual_missing_warns(window):
     """A missing manual file warns and adds no tab."""
     before = window.tabs.count()
-    with patch.object(
-        app_mod, "_load_manual_text", side_effect=FileNotFoundError
-    ), patch.object(QMessageBox, "warning") as warn:
+    with (
+        patch.object(
+            app_mod, "_load_manual_text", side_effect=FileNotFoundError
+        ),
+        patch.object(QMessageBox, "warning") as warn,
+    ):
         window._open_manual("nope.md")
     warn.assert_called_once()
     assert window.tabs.count() == before
@@ -2886,7 +2934,9 @@ def test_new_bib_entry_appends_to_linked_file(window, tmp_path):
     tab.link_bibliography(bib_file)
 
     draft = bib.BibEntryDraft(
-        type="misc", key="newkey", title="A note",
+        type="misc",
+        key="newkey",
+        title="A note",
     )
 
     class _FakeBibDialog:
@@ -2919,10 +2969,14 @@ def test_export_pdf_invokes_tab_export(window, tmp_path):
     tab = window._new_tab()
     tab.editor.setPlainText("# PDF\n")
     target = tmp_path / "out.pdf"
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName",
-        return_value=(str(target), ""),
-    ), patch.object(tab, "export_pdf") as exp:
+    with (
+        patch.object(
+            app_mod.QFileDialog,
+            "getSaveFileName",
+            return_value=(str(target), ""),
+        ),
+        patch.object(tab, "export_pdf") as exp,
+    ):
         window._export_pdf()
     exp.assert_called_once()
     assert exp.call_args.args[0] == target
@@ -2932,9 +2986,12 @@ def test_export_pdf_cancel_noop(window):
     """Cancelling the PDF dialog does not call the exporter."""
     tab = window._new_tab()
     tab.editor.setPlainText("# x\n")
-    with patch.object(
-        app_mod.QFileDialog, "getSaveFileName", return_value=("", "")
-    ), patch.object(tab, "export_pdf") as exp:
+    with (
+        patch.object(
+            app_mod.QFileDialog, "getSaveFileName", return_value=("", "")
+        ),
+        patch.object(tab, "export_pdf") as exp,
+    ):
         window._export_pdf()
     exp.assert_not_called()
 
@@ -3020,7 +3077,8 @@ def test_confirm_close_discard_returns_true(window):
     tab.set_initial_text("body", path=None)
     tab.editor.setPlainText("dirty")
     with patch.object(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         return_value=QMessageBox.StandardButton.Discard,
     ):
         assert window._confirm_close(tab) is True
@@ -3032,7 +3090,8 @@ def test_confirm_close_cancel_returns_false(window):
     tab.set_initial_text("body", path=None)
     tab.editor.setPlainText("dirty")
     with patch.object(
-        QMessageBox, "question",
+        QMessageBox,
+        "question",
         return_value=QMessageBox.StandardButton.Cancel,
     ):
         assert window._confirm_close(tab) is False
@@ -3049,12 +3108,16 @@ def test_drop_event_opens_supported_files(window, tmp_path):
     mime.setUrls([QUrl.fromLocalFile(str(doc))])
 
     event = QDropEvent(
-        QPointF(0, 0), Qt.DropAction.CopyAction, mime,
-        Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+        QPointF(0, 0),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
     )
     opened = {}
     with patch.object(
-        window, "open_path",
+        window,
+        "open_path",
         lambda p: opened.setdefault("path", p),
     ):
         window.dropEvent(event)
@@ -3204,7 +3267,8 @@ def test_choosing_a_theme_applies_it_and_ticks_nothing_else(window):
 def test_the_appearance_actions_head_the_theme_menu(window):
     actions = window.theme_menu.actions()
     assert actions[:2] == [
-        window.act_identity_gallery, window.act_format_gallery
+        window.act_identity_gallery,
+        window.act_format_gallery,
     ]
     window.theme_controller.populate()
     assert window.theme_menu.actions()[:2] == actions[:2]
@@ -3240,9 +3304,7 @@ def test_a_cancelled_editor_saves_nothing(window, user_dir):
     assert window._current_theme.id == before
 
 
-def test_a_save_that_cannot_be_written_is_shown(
-    window, user_dir, monkeypatch
-):
+def test_a_save_that_cannot_be_written_is_shown(window, user_dir, monkeypatch):
     from epy_export.epy_suite_connect import ThemeEditorDialog
 
     from epy_reports._core._exporters import _themes as themes
@@ -3270,8 +3332,12 @@ def test_a_custom_theme_is_edited_in_place(window, user_dir):
     store = window.theme_controller.store
     first = next(iter(identity_ids()))
     store.save(
-        "Mine", store.palette(first), theme_id=None, document_layout=first,
-        typography=None, callouts=None,
+        "Mine",
+        store.palette(first),
+        theme_id=None,
+        document_layout=first,
+        typography=None,
+        callouts=None,
     )
     editor = _accepting_editor("Mine Renamed")
     with patch.object(ThemeEditorDialog, "exec", editor):
@@ -3287,8 +3353,12 @@ def test_a_custom_theme_is_deleted_only_when_confirmed(window, user_dir):
     store = window.theme_controller.store
     first = next(iter(identity_ids()))
     store.save(
-        "Gone", store.palette(first), theme_id=None, document_layout=first,
-        typography=None, callouts=None,
+        "Gone",
+        store.palette(first),
+        theme_id=None,
+        document_layout=first,
+        typography=None,
+        callouts=None,
     )
     with patch.object(
         QMessageBox, "question", return_value=QMessageBox.StandardButton.No
@@ -3385,7 +3455,8 @@ def test_design_block_picker_accepted_with_no_kind_inserts_nothing(
         lambda name, *args: calls.append((name, args)),
     )
     monkeypatch.setattr(
-        dbd.DesignBlockDialog, "exec",
+        dbd.DesignBlockDialog,
+        "exec",
         lambda self: QDialog.DialogCode.Accepted,
     )
     monkeypatch.setattr(
@@ -3421,13 +3492,12 @@ def test_edit_document_properties_without_changes_keeps_the_buffer(window):
 def test_build_assistant_without_a_view_menu_adds_no_toggle(
     window, monkeypatch
 ):
+    import epy_export.epy_suite_connect as assistant
     from PySide6.QtWidgets import QWidget
 
-    from epy_reports.epy_suite_connect._studio_hooks import assistant
-
-    monkeypatch.setattr(assistant, "available", lambda: True)
+    monkeypatch.setattr(assistant, "assistant_available", lambda: True)
     monkeypatch.setattr(
-        assistant, "create_panel", lambda **options: QWidget()
+        assistant, "create_assistant_panel", lambda **options: QWidget()
     )
     monkeypatch.delattr(window, "view_menu")
     window._build_assistant()
@@ -3459,7 +3529,8 @@ def test_reload_a_clean_tab_does_not_ask(window, tmp_path):
     window.open_path(doc)
     tab = window._current_tab()
     with patch.object(
-        app_mod.QMessageBox, "question",
+        app_mod.QMessageBox,
+        "question",
         side_effect=AssertionError("a clean tab must not ask"),
     ):
         window._reload_current()

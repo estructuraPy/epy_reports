@@ -109,9 +109,7 @@ class Report:
             _themes as themes,  # noqa: PLC0415
         )
 
-        return themes.with_format(
-            themes.get(self.theme_id), self.page_format
-        )
+        return themes.with_format(themes.get(self.theme_id), self.page_format)
 
     def _theme_css(self) -> str:
         """Return the document CSS for the active theme."""
@@ -146,7 +144,7 @@ class Report:
             declares no Word reference for this theme.
 
         Raises:
-            BridgeUnavailableError: ePy Docs cannot be reached.
+            BackendUnavailableError: ePy Docs cannot be reached.
         """
         return docx_reference(self.theme_id)
 
@@ -158,7 +156,9 @@ class Report:
 
         out = Path(path)
         export_docx(
-            self.source, out, base_dir=self.base_dir,
+            self.source,
+            out,
+            base_dir=self.base_dir,
             reference_doc=self._reference_doc(),
         )
         return out

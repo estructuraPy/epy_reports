@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from epy_export.epy_suite_connect import BackendUnavailableError
 
 import epy_reports as er
 from epy_reports import Report
@@ -35,6 +36,7 @@ def test_an_unknown_theme_id_raises_when_the_theme_is_resolved():
     report = Report(SAMPLE_MD, theme="not-a-real-theme")
     with pytest.raises(themes.ThemeNotFoundError):
         report._theme()
+
 
 def test_theme_css_returns_document_css_for_the_theme():
     """_theme_css() matches _core._design.document_css(theme)."""
@@ -109,11 +111,11 @@ def test_reference_doc_refuses_when_epy_docs_is_unreachable(monkeypatch):
     from epy_reports.epy_suite_connect._adapters import docs_bridge
 
     def _absent(module: str, *, why: str) -> object:
-        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
+        raise BackendUnavailableError(f"{why} needs {module}")
 
     monkeypatch.setattr(docs_bridge, "load_backend", _absent)
     report = Report(SAMPLE_MD, theme="corporate")
-    with pytest.raises(docs_bridge.BridgeUnavailableError):
+    with pytest.raises(BackendUnavailableError):
         report._reference_doc()
 
 
@@ -197,9 +199,12 @@ def test_to_pdf_refuses_a_missing_field_by_name_before_rendering(
     report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
     fields = {k: v for k, v in PDF_FIELDS.items() if k != "project_code"}
 
-    with patch(
-        "epy_reports._core._exporters._export_pdf.render_report_pdf"
-    ) as fake_render, pytest.raises(Exception, match="project_code"):
+    with (
+        patch(
+            "epy_reports._core._exporters._export_pdf.render_report_pdf"
+        ) as fake_render,
+        pytest.raises(Exception, match="project_code"),
+    ):
         report.to_pdf(tmp_path / "o.pdf", language="es", fields=fields)
 
     fake_render.assert_not_called()
@@ -209,9 +214,12 @@ def test_to_pdf_refuses_a_language_the_owner_does_not_publish(tmp_path: Path):
     """No default language: an unknown one is refused, nothing renders."""
     report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
 
-    with patch(
-        "epy_reports._core._exporters._export_pdf.render_report_pdf"
-    ) as fake_render, pytest.raises(Exception, match="fr"):
+    with (
+        patch(
+            "epy_reports._core._exporters._export_pdf.render_report_pdf"
+        ) as fake_render,
+        pytest.raises(Exception, match="fr"),
+    ):
         report.to_pdf(tmp_path / "o.pdf", language="fr", fields=PDF_FIELDS)
 
     fake_render.assert_not_called()

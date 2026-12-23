@@ -8,12 +8,8 @@ its own:
 * A fence named after a kind (```` ```flowchart ````) is expanded to the
   owner's static drawing (:func:`expand_owner_diagrams`) or, for Word, to
   an image file (:func:`expand_owner_diagram_images`).
-* A ```` ```mermaid ```` fence is read as the kind the owner decides from
-  its source (``diagram_kind_of``); an ambiguous source is refused with the
-  owner's own message, never guessed.
-* A ```` ```nomnoml ```` fence is refused by name: the UML class boxes it
-  drew are the owner's ``class`` kind, written in Mermaid ``classDiagram``
-  syntax.
+* A ```` ```mermaid ```` or ```` ```nomnoml ```` fence is an unknown fence:
+  it is refused by name (:func:`refuse_unknown_fences`), never rewritten.
 """
 
 from __future__ import annotations
@@ -31,14 +27,12 @@ from epy_export.epy_suite_connect import (
 )
 
 from epy_reports.epy_suite_connect._adapters.docs_bridge import (
-    diagram_kind_of,
     epy_docs_available,
 )
 
-_LEGACY_FENCE_RE = re.compile(
-    r"^[ \t]*`{3,}[ \t]*\{?\.?(?P<engine>mermaid|nomnoml)[^\n}]*\}?[ \t]*\n"
-    r"(?P<body>.*?)\n[ \t]*`{3,}[ \t]*$",
-    re.MULTILINE | re.DOTALL,
+_UNKNOWN_FENCE_RE = re.compile(
+    r"^[ \t]*`{3,}[ \t]*\{?\.?(?P<form>mermaid|nomnoml)\b",
+    re.MULTILINE,
 )
 
 _OWNER_FENCE_RE = re.compile(
@@ -82,39 +76,22 @@ def diagram_identity() -> str:
     return _active if _active is not None else identity_ids()[0]
 
 
-def _owner_fence(source: str, match: re.Match[str]) -> str:
-    """Return the owner-kind fence that replaces one legacy fence.
+def refuse_unknown_fences(source: str) -> None:
+    """Refuse, by name, a ``mermaid`` or ``nomnoml`` fence.
+
+    The owner draws ``diagram <kind>`` fences only; any other diagram
+    language is an unknown fence, never translated.
 
     Raises:
-        DiagramError: Naming the line, for ``nomnoml`` or for a source the
-            owner cannot place (its refusal is carried unchanged).
+        DiagramError: Naming the line and the unknown fence language.
     """
-    line = source.count("\n", 0, match.start()) + 1
-    engine = match.group("engine")
-    if engine == "nomnoml":
+    found = _UNKNOWN_FENCE_RE.search(source)
+    if found is not None:
+        line = source.count("\n", 0, found.start()) + 1
         raise DiagramError(
-            f"nomnoml diagram at line {line}: nomnoml is not drawn here; "
-            "write it as a class diagram (a ```class fence with Mermaid "
-            "classDiagram source)"
+            f"{found.group('form')} diagram at line {line}: unknown "
+            f"diagram fence {found.group('form')!r}"
         )
-    body = match.group("body")
-    try:
-        kind = diagram_kind_of(body)
-    except ValueError as error:
-        raise DiagramError(
-            f"mermaid diagram at line {line}: {error}"
-        ) from error
-    return f"```{kind}\n{body}\n```"
-
-
-def read_legacy_fences(source: str) -> str:
-    """Return ``source`` with each ``mermaid`` fence named after its kind.
-
-    Raises:
-        DiagramError: Naming the line of a ``nomnoml`` fence, or of a
-            ``mermaid`` source the owner refuses.
-    """
-    return _LEGACY_FENCE_RE.sub(lambda m: _owner_fence(source, m), source)
 
 
 def expand_owner_diagrams(source: str, language: str) -> str:
@@ -131,14 +108,15 @@ def expand_owner_diagrams(source: str, language: str) -> str:
     Raises:
         DiagramError: Naming the line and kind of a fence the owner
             rejects, or the missing renderer when ePy Docs is not
-            installed and the Markdown holds a ``mermaid``, ``nomnoml`` or
-            ``diagram`` fence.
+            installed and the Markdown holds a ``diagram`` fence, or an
+            unknown ``mermaid`` or ``nomnoml`` fence on any machine.
     """
+    refuse_unknown_fences(source)
     if not epy_docs_available():
         _refuse_without_owner(source)
         return source
     return expand_diagram_blocks(
-        read_legacy_fences(source),
+        source,
         diagram_owner(),
         diagram_identity(),
         language,
@@ -165,11 +143,12 @@ def expand_owner_diagram_images(
     Raises:
         DiagramError: Naming the line and kind of a fence the owner rejects.
     """
+    refuse_unknown_fences(source)
     if not epy_docs_available():
         _refuse_without_owner(source)
         return source
     return expand_diagram_blocks_as_images(
-        read_legacy_fences(source),
+        source,
         diagram_image_owner(),
         diagram_identity(),
         language,

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from epy_export import DOCUMENT_TYPES, RenderOptions, appearances, backends
+from epy_export.epy_suite_connect import BackendUnavailableError
 
 from epy_reports.epy_suite_connect._adapters import docs_bridge
 
@@ -176,12 +177,12 @@ def test_only_the_formats_asked_for_are_requested(
     # refused BY NAME upstream, and silently producing two of three
     # requested files is how a caller comes to believe it has a file it
     # never got.
-    assert _rendered(
-        monkeypatch, tmp_path, pdf=True, html=False
-    ).seen["formats"] == ["pdf"]
-    assert _rendered(
-        monkeypatch, tmp_path, pdf=False, html=True
-    ).seen["formats"] == ["html"]
+    assert _rendered(monkeypatch, tmp_path, pdf=True, html=False).seen[
+        "formats"
+    ] == ["pdf"]
+    assert _rendered(monkeypatch, tmp_path, pdf=False, html=True).seen[
+        "formats"
+    ] == ["html"]
     assert _rendered(
         monkeypatch, tmp_path, pdf=True, html=True, docx=True
     ).seen["formats"] == ["pdf", "html", "docx"]
@@ -250,7 +251,7 @@ def test_an_unreachable_engine_is_refused_by_name(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, engine_hidden: None
 ) -> None:
     monkeypatch.delenv(backends.ENV_DOCS_PYTHON, raising=False)
-    with pytest.raises(docs_bridge.BridgeUnavailableError, match="ePy Docs"):
+    with pytest.raises(BackendUnavailableError, match="ePy Docs"):
         _refuse(tmp_path)
 
 
@@ -262,7 +263,7 @@ def test_an_absent_engine_still_says_it_is_an_add_on(
     # something you install, it is something you buy. "Install it, or
     # choose another engine" is right for a caller and useless here.
     monkeypatch.delenv(backends.ENV_DOCS_PYTHON, raising=False)
-    with pytest.raises(docs_bridge.BridgeUnavailableError) as raised:
+    with pytest.raises(BackendUnavailableError) as raised:
         _refuse(tmp_path)
     message = str(raised.value)
     assert "commercial add-on" in message
@@ -279,7 +280,7 @@ def test_a_present_but_broken_engine_is_not_reported_as_absent(
     monkeypatch.setattr(backends, "backend_present", lambda module: True)
 
     def _explode(module: str, *, why: str) -> object:
-        raise docs_bridge.BridgeUnavailableError(
+        raise BackendUnavailableError(
             f"{module} is installed but could not be imported (boom). "
             f"That is a broken installation of it, not a missing one."
         )
@@ -288,20 +289,9 @@ def test_a_present_but_broken_engine_is_not_reported_as_absent(
 
     monkeypatch.setattr(_docs, "load_backend", _explode)
     monkeypatch.delenv(backends.ENV_DOCS_PYTHON, raising=False)
-    with pytest.raises(docs_bridge.BridgeUnavailableError) as raised:
+    with pytest.raises(BackendUnavailableError) as raised:
         _refuse(tmp_path)
     assert "broken installation" in str(raised.value)
-
-
-def test_one_condition_carries_one_name() -> None:
-    # "epy_docs is not installed" was raised here as its own class and
-    # by epy_export as another. A caller cannot know which of two
-    # unrelated types to catch: it catches one and the other escapes
-    # into a dialog as an unhandled exception.
-    from epy_export import BackendUnavailableError, EngineUnavailableError
-
-    assert docs_bridge.BridgeUnavailableError is EngineUnavailableError
-    assert docs_bridge.BridgeUnavailableError is BackendUnavailableError
 
 
 def test_the_bridge_never_names_the_engine_itself() -> None:
@@ -373,29 +363,8 @@ def test_the_palette_refuses_loudly_without_the_engine(
     """No second copy answers when the owner cannot be imported."""
     for name in [m for m in sys.modules if m.startswith("epy_docs")]:
         monkeypatch.delitem(sys.modules, name)
-    with pytest.raises(docs_bridge.BridgeUnavailableError):
+    with pytest.raises(BackendUnavailableError):
         docs_bridge.symbol_categories("en")
-
-
-def test_the_owner_decides_the_kind_of_a_mermaid_source():
-    """The kind comes from the owner; the bridge guesses nothing."""
-    assert docs_bridge.diagram_kind_of("flowchart LR\n  A --> B") == (
-        "flowchart"
-    )
-    assert docs_bridge.diagram_kind_of("sequenceDiagram\n  A->>B: hi") == (
-        "sequence"
-    )
-    assert docs_bridge.diagram_kind_of("classDiagram\n  class A") == "class"
-
-
-def test_an_ambiguous_source_is_refused_with_the_owners_message():
-    with pytest.raises(ValueError, match="several diagram kinds"):
-        docs_bridge.diagram_kind_of("graph TD\n  A --> B")
-
-
-def test_a_source_that_opens_as_no_kind_is_refused():
-    with pytest.raises(ValueError, match="opens as no diagram kind"):
-        docs_bridge.diagram_kind_of("nonsense\n  A --> B")
 
 
 def test_docs_asset_resolves_an_owner_asset_by_id() -> None:
@@ -418,10 +387,10 @@ def test_the_owner_assets_refuse_by_name_when_epy_docs_is_unreachable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def _absent(module: str, *, why: str) -> object:
-        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
+        raise BackendUnavailableError(f"{why} needs {module}")
 
     monkeypatch.setattr(docs_bridge, "load_backend", _absent)
-    with pytest.raises(docs_bridge.BridgeUnavailableError, match="epy_docs"):
+    with pytest.raises(BackendUnavailableError, match="epy_docs"):
         docs_bridge.docs_asset("csl_ieee")
-    with pytest.raises(docs_bridge.BridgeUnavailableError, match="epy_docs"):
+    with pytest.raises(BackendUnavailableError, match="epy_docs"):
         docs_bridge.docx_reference("corporate")

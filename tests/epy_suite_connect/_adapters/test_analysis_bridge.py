@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from epy_export.epy_suite_connect import BackendUnavailableError
 
 from epy_reports import Report
 from epy_reports.epy_suite_connect._adapters import analysis_bridge
@@ -54,9 +55,7 @@ def door(monkeypatch):
 
 
 def test_the_levels_are_basic_expanded_and_step_by_step():
-    assert analysis_bridge.level_ids() == (
-        "basic", "expanded", "step_by_step"
-    )
+    assert analysis_bridge.level_ids() == ("basic", "expanded", "step_by_step")
 
 
 @pytest.mark.parametrize(
@@ -170,9 +169,7 @@ def test_step_by_step_without_epy_hand_is_refused(monkeypatch):
         return fake
 
     monkeypatch.setattr(analysis_bridge, "load_backend", load)
-    with pytest.raises(
-        analysis_bridge.TraceUnavailableError, match="hand calculations"
-    ):
+    with pytest.raises(BackendUnavailableError, match="hand calculations"):
         analysis_bridge.trace_markdown(
             "t.epyson", "step_by_step", language="en", unit_system="SI_kN_m"
         )
@@ -187,10 +184,10 @@ def test_an_unknown_level_is_refused_by_name(door):
 
 def test_an_unreachable_door_is_refused(monkeypatch):
     def absent(module, *, why):
-        raise analysis_bridge.TraceUnavailableError(f"{why} needs {module}")
+        raise BackendUnavailableError(f"{why} needs {module}")
 
     monkeypatch.setattr(analysis_bridge, "load_backend", absent)
-    error = analysis_bridge.TraceUnavailableError
+    error = BackendUnavailableError
     with pytest.raises(error, match="epy_analysis"):
         analysis_bridge.trace_markdown(
             "t.epyson", "basic", language="en", unit_system="SI_kN_m"
@@ -284,9 +281,7 @@ _ARGS = {
 
 
 def test_a_memo_check_carries_the_numbers_the_trace_stored(monkeypatch):
-    values = SimpleNamespace(
-        demand=120.0, capacity=150.0, dcr=0.8, unit="kN"
-    )
+    values = SimpleNamespace(demand=120.0, capacity=150.0, dcr=0.8, unit="kN")
     trace = _Trace(
         [_Step("a", "formula"), _Step("v", "check", "pass", values)]
     )
@@ -318,7 +313,7 @@ def test_a_memo_without_epy_hand_is_refused_by_the_check_it_would_lose(
 
     monkeypatch.setattr(analysis_bridge, "load_backend", load)
     with pytest.raises(
-        analysis_bridge.TraceUnavailableError,
+        BackendUnavailableError,
         match="epy_hand is required to render the hand calculation of check "
         "'v'",
     ):
@@ -390,8 +385,14 @@ def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
         "epy_analysis.epy_suite_connect", why="write the traces file"
     )
     result = timber.check_fire_resistance(
-        b_m=0.140, d_m=0.235, fire_resistance_min=30.0, Fb_MPa=24.0,
-        Fv_MPa=2.5, Mu_kNm=5.0, exposed_faces=3, product_type="glulam",
+        b_m=0.140,
+        d_m=0.235,
+        fire_resistance_min=30.0,
+        Fb_MPa=24.0,
+        Fv_MPa=2.5,
+        Mu_kNm=5.0,
+        exposed_faces=3,
+        product_type="glulam",
         standard="nds_2018",
     )
     trace = timber_door.record_fire_trace(
@@ -403,8 +404,12 @@ def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
     path = analysis.write_traces_file(tmp_path, {"B1": trace}, "0.0.1")
 
     text = analysis_bridge.memo_markdown(
-        path, language="en", project_name="Probe", element_kind="beam",
-        standard_id="nds_2018", library="epy_timber",
+        path,
+        language="en",
+        project_name="Probe",
+        element_kind="beam",
+        standard_id="nds_2018",
+        library="epy_timber",
     )
 
     assert r"\text{Demand} &= 5\,\mathrm{kN}·\mathrm{m}" in text
@@ -431,8 +436,14 @@ def _real_timber_traces(tmp_path):
         "epy_analysis.epy_suite_connect", why="write the traces file"
     )
     result = timber.check_fire_resistance(
-        b_m=0.140, d_m=0.235, fire_resistance_min=30.0, Fb_MPa=24.0,
-        Fv_MPa=2.5, Mu_kNm=5.0, exposed_faces=3, product_type="glulam",
+        b_m=0.140,
+        d_m=0.235,
+        fire_resistance_min=30.0,
+        Fb_MPa=24.0,
+        Fv_MPa=2.5,
+        Mu_kNm=5.0,
+        exposed_faces=3,
+        product_type="glulam",
         standard="nds_2018",
     )
     trace = timber_door.record_fire_trace(

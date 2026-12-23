@@ -117,16 +117,15 @@ _GUIDE_STEPS = (
     ),
     (
         "Review",
-        "Fill in the document properties, then check references "
-        "and layout.",
+        "Fill in the document properties, then check references and layout.",
     ),
     (
         "Export",
-        "Export the report to PDF; DOCX and HTML are in the "
-        "File menu.",
+        "Export the report to PDF; DOCX and HTML are in the File menu.",
     ),
 )
 _GUIDE_STAGES = ((0, "Start"), (1, "Write"), (3, "Review"), (4, "Export"))
+
 
 def _startup_choice(
     settings: QSettings, key: str, published: Collection[str], otherwise: str
@@ -261,9 +260,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         guide_dock = QDockWidget()
         guide_dock.setWindowTitle(i18n.tr("Step by step"))
         i18n.on_language_changed(
-            lambda: guide_dock.setWindowTitle(
-                i18n.tr("Step by step")
-            )
+            lambda: guide_dock.setWindowTitle(i18n.tr("Step by step"))
         )
         guide_dock.setObjectName("guide")
         guide_dock.setMinimumWidth(330)
@@ -425,9 +422,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
 
         self.act_docs_export = QAction("Export via epy_docs...", self)
         if epy_docs_available():
-            self.act_docs_export.triggered.connect(
-                self._export_via_docs
-            )
+            self.act_docs_export.triggered.connect(self._export_via_docs)
         else:
             self.act_docs_export.setEnabled(False)
             self.act_docs_export.setToolTip(
@@ -493,9 +488,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
 
     def _build_insert_actions(self) -> None:
         """Create block-insertion actions (figure/table/eq/callout)."""
-        self.act_ins_section = QAction(
-            "Section heading with label", self
-        )
+        self.act_ins_section = QAction("Section heading with label", self)
         self.act_ins_section.setShortcut(QKeySequence("Ctrl+Shift+H"))
         self.act_ins_section.triggered.connect(
             lambda: self._on_active_tab("insert_section_heading")
@@ -557,9 +550,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         # Shared design blocks (cards, big stats, timelines, agendas) opened
         # through a visual picker, like the slide-layout picker in epy_slides.
         self.act_design_block = QAction("Design block…", self)
-        self.act_design_block.triggered.connect(
-            self._open_design_block_picker
-        )
+        self.act_design_block.triggered.connect(self._open_design_block_picker)
 
         self.act_ins_footnote = QAction("Footnote", self)
         self.act_ins_footnote.setShortcut(QKeySequence("Ctrl+Shift+O"))
@@ -577,9 +568,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             "Section break (Roman i, ii, iii)", self
         )
         self.act_ins_section_roman.triggered.connect(
-            lambda: self._on_active_tab(
-                "insert_index_marker", "section-roman"
-            )
+            lambda: self._on_active_tab("insert_index_marker", "section-roman")
         )
         self.act_ins_section_arabic = QAction(
             "Section break (Arabic 1, 2, 3)", self
@@ -614,9 +603,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         self.callout_actions: list[QAction] = []
         for kind in ("note", "tip", "warning", "important", "caution"):
             act = QAction(
-                i18n.tr("Callout: {kind}").format(
-                    kind=kind.title()
-                ),
+                i18n.tr("Callout: {kind}").format(kind=kind.title()),
                 self,
             )
             act.triggered.connect(
@@ -631,12 +618,11 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         from epy_reports._core._utils._design import (  # noqa: PLC0415
             DISCLOSURE_PRESETS,
         )
+
         self.disclosure_actions: list[QAction] = []
         for d_kind, (d_label, _d_text) in DISCLOSURE_PRESETS.items():
             d_act = QAction(
-                i18n.tr("Disclosure: {label}").format(
-                    label=d_label
-                ),
+                i18n.tr("Disclosure: {label}").format(label=d_label),
                 self,
             )
             d_act.triggered.connect(
@@ -652,15 +638,11 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             lambda: self._on_active_tab("insert_cross_reference")
         )
 
-        self.act_link_bib = QAction(
-            "Link bibliography (.bib)...", self
-        )
+        self.act_link_bib = QAction("Link bibliography (.bib)...", self)
         self.act_link_bib.setShortcut(QKeySequence("Ctrl+Shift+B"))
         self.act_link_bib.triggered.connect(self._link_bibliography)
 
-        self.act_new_bib_entry = QAction(
-            "New bibliography entry...", self
-        )
+        self.act_new_bib_entry = QAction("New bibliography entry...", self)
         self.act_new_bib_entry.setShortcut(QKeySequence("Ctrl+Shift+N"))
         self.act_new_bib_entry.triggered.connect(self._new_bib_entry)
 
@@ -732,9 +714,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         self.callout_sub = self.elements_menu.addMenu("Callout")
         for act in self.callout_actions:
             self.callout_sub.addAction(act)
-        self.disclosure_sub = self.elements_menu.addMenu(
-            i18n.tr("Disclosure")
-        )
+        self.disclosure_sub = self.elements_menu.addMenu(i18n.tr("Disclosure"))
         for act in self.disclosure_actions:
             self.disclosure_sub.addAction(act)
         self.elements_menu.addAction(self.act_design_block)
@@ -782,9 +762,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             self.page_size_menu.addAction(act)
         # Tick the radio matching the current document each time the
         # submenu opens, mirroring the Citation-style pattern.
-        self.page_size_menu.aboutToShow.connect(
-            self._sync_page_size_menu
-        )
+        self.page_size_menu.aboutToShow.connect(self._sync_page_size_menu)
         self.language_menu = self.view_menu.addMenu("Language")
         for act in self.lang_group.actions():
             self.language_menu.addAction(act)
@@ -896,9 +874,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             placeholder = menu.addAction(i18n.tr("(no labels in this file)"))
             placeholder.setEnabled(False)
         else:
-            groups: defaultdict[str, list[Label]] = (
-                defaultdict(list)
-            )
+            groups: defaultdict[str, list[Label]] = defaultdict(list)
             for label in labels:
                 groups[label.kind].append(label)
             for kind in ("fig", "tbl", "eq", "sec"):
@@ -909,8 +885,9 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                 for label in groups[kind]:
                     act = sub.addAction(f"@{label.name}")
                     act.triggered.connect(
-                        lambda checked=False, n=label.name:
-                        self._insert_cross_ref_name(n)
+                        lambda checked=False, n=label.name: (
+                            self._insert_cross_ref_name(n)
+                        )
                     )
 
         if bib_entries:
@@ -926,8 +903,9 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                     else entry.type
                 )
                 act.triggered.connect(
-                    lambda checked=False, k=entry.key:
-                    self._insert_cross_ref_name(k)
+                    lambda checked=False, k=entry.key: (
+                        self._insert_cross_ref_name(k)
+                    )
                 )
 
         menu.addSeparator()
@@ -975,9 +953,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         if persist:
             self._settings.setValue("theme", theme.id)
             self.statusBar().showMessage(
-                i18n.tr("Theme: {name}").format(
-                    name=theme.display_name
-                ),
+                i18n.tr("Theme: {name}").format(name=theme.display_name),
                 2000,
             )
 
@@ -1088,9 +1064,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         self._apply_paged(enabled)
         self._settings.setValue("paged", "true" if enabled else "false")
         message = (
-            i18n.tr("Page view: on")
-            if enabled
-            else i18n.tr("Page view: off")
+            i18n.tr("Page view: on") if enabled else i18n.tr("Page view: off")
         )
         self.statusBar().showMessage(message, 2000)
 
@@ -1191,9 +1165,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             QMessageBox.warning(self, APP_NAME, str(exc))
             return
         self.statusBar().showMessage(
-            i18n.tr("Saved template: {name}").format(
-                name=name.strip()
-            ),
+            i18n.tr("Saved template: {name}").format(name=name.strip()),
             3000,
         )
 
@@ -1243,9 +1215,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             value = tpl.get(key)
             if value in (None, ""):
                 continue
-            updated = set_metadata_field(
-                updated, field, str(value)
-            )
+            updated = set_metadata_field(updated, field, str(value))
         # The running header is a YAML flow sequence (e.g. ["A", "B"]);
         # write it raw so the list literal is not quoted as a scalar.
         header = tpl.get("header")
@@ -1283,9 +1253,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             # with the document and resolves in the preview and exports.
             if field in ("logo", "watermark") and value:
                 value = self._localize_asset(tab, value)
-            updated = set_metadata_field(
-                updated, field, value, raw=raw
-            )
+            updated = set_metadata_field(updated, field, value, raw=raw)
         if updated != text:
             cursor = tab.editor.textCursor()
             cursor.beginEditBlock()
@@ -1306,11 +1274,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         tab = self._current_tab()
         if tab is None:
             return
-        start = (
-            str(tab.path.parent)
-            if tab.path is not None
-            else ""
-        )
+        start = str(tab.path.parent) if tab.path is not None else ""
         filename, _ = QFileDialog.getOpenFileName(
             self,
             "Link bibliography",
@@ -1442,7 +1406,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             declares no Word reference for the theme.
 
         Raises:
-            BridgeUnavailableError: ePy Docs cannot be reached.
+            BackendUnavailableError: ePy Docs cannot be reached.
         """
         return docx_reference(theme_id)
 
@@ -1473,7 +1437,9 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                     self._current_theme.id
                 )
                 export_docx(
-                    text, target, base_dir=base_dir,
+                    text,
+                    target,
+                    base_dir=base_dir,
                     reference_doc=reference_doc,
                 )
             except (OSError, RuntimeError, DiagramError) as exc:
@@ -1481,9 +1447,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                     self, i18n.tr("Export DOCX failed"), str(exc)
                 )
                 self.statusBar().showMessage(
-                    i18n.tr("Export failed: {name}").format(
-                        name=target.name
-                    ),
+                    i18n.tr("Export failed: {name}").format(name=target.name),
                     5000,
                 )
                 return
@@ -1533,9 +1497,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                     self, i18n.tr("Export HTML failed"), str(exc)
                 )
                 self.statusBar().showMessage(
-                    i18n.tr("Export failed: {name}").format(
-                        name=target.name
-                    ),
+                    i18n.tr("Export failed: {name}").format(name=target.name),
                     5000,
                 )
         finally:
@@ -1575,9 +1537,9 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             QMessageBox.warning(
                 self,
                 i18n.tr("Demo unavailable"),
-                i18n.tr(
-                    "Could not load the bundled demo: {why}"
-                ).format(why=exc),
+                i18n.tr("Could not load the bundled demo: {why}").format(
+                    why=exc
+                ),
             )
 
     def _manual_text(self, filename: str) -> str:
@@ -1599,15 +1561,15 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
 
     def _build_assistant(self) -> None:
         """Add the shared assistant beside the step guide."""
-        from epy_reports.epy_suite_connect._studio_hooks.assistant import (
-            available,
-            create_panel,
+        from epy_export.epy_suite_connect import (  # noqa: PLC0415
+            assistant_available,
+            create_assistant_panel,
         )
 
-        if not available():
+        if not assistant_available():
             return
         try:
-            panel = create_panel(
+            panel = create_assistant_panel(
                 app_id="epy_reports",
                 profile="You edit a technical report. Preserve its sections, "
                 "tables, figures, citations and technical claims. Write "
@@ -1641,8 +1603,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         """
         return {
             "steps": [
-                (i18n.tr(title), i18n.tr(hint))
-                for title, hint in _GUIDE_STEPS
+                (i18n.tr(title), i18n.tr(hint)) for title, hint in _GUIDE_STEPS
             ],
             "stages": [
                 (first, i18n.tr(name)) for first, name in _GUIDE_STAGES
@@ -1769,11 +1730,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         tab = self._current_tab()
         if tab is None:
             return False
-        default = (
-            str(tab.path)
-            if tab.path is not None
-            else "untitled.md"
-        )
+        default = str(tab.path) if tab.path is not None else "untitled.md"
         filename, _ = QFileDialog.getSaveFileName(
             self, "Save As", default, FILE_FILTER
         )
@@ -1799,8 +1756,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                 self,
                 i18n.tr("Reload"),
                 i18n.tr("Discard unsaved changes and reload from disk?"),
-                QMessageBox.StandardButton.Yes
-                | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
             if choice != QMessageBox.StandardButton.Yes:
@@ -1843,8 +1799,9 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                 QMessageBox.warning(
                     self,
                     APP_NAME,
-                    i18n.tr("PDF pages could not be joined:\n{reason}")
-                    .format(reason=exc),
+                    i18n.tr("PDF pages could not be joined:\n{reason}").format(
+                        reason=exc
+                    ),
                 )
                 return
             started = True
@@ -1864,9 +1821,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                 QMessageBox.warning(
                     self,
                     APP_NAME,
-                    i18n.tr("Failed to write PDF:\n{path}").format(
-                        path=path
-                    ),
+                    i18n.tr("Failed to write PDF:\n{path}").format(path=path),
                 )
         finally:
             self._exports_in_flight -= 1
@@ -1920,12 +1875,8 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             want_html = dialog.export_html
             want_docx = dialog.export_docx
 
-            QApplication.setOverrideCursor(
-                QCursor(Qt.CursorShape.WaitCursor)
-            )
-            self.statusBar().showMessage(
-                i18n.tr("Exporting via epy_docs…"), 0
-            )
+            QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
+            self.statusBar().showMessage(i18n.tr("Exporting via epy_docs…"), 0)
 
             self._docs_worker = _RenderWorker(
                 source_path=source,
@@ -1984,6 +1935,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
 
+
 def _run_gui(files: list[str]) -> int:
     """Boot the Qt application and open ``files`` in tabs."""
     app = QApplication(sys.argv)
@@ -2008,8 +1960,9 @@ def _run_gui(files: list[str]) -> int:
         subtitle=i18n.tr("Reports, written and exported from one source."),
         logo_path=Path(
             str(
-                importlib.resources.files("epy_reports._config._media")
-                .joinpath("epy_reports.png")
+                importlib.resources.files(
+                    "epy_reports._config._media"
+                ).joinpath("epy_reports.png")
             )
         ),
         guide_dock=getattr(window, "guide_dock", None),
@@ -2057,8 +2010,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=APP_NAME,
         description=(
-            "Quarto/Markdown editor and viewer with one-click "
-            "PDF export."
+            "Quarto/Markdown editor and viewer with one-click PDF export."
         ),
     )
     parser.add_argument(

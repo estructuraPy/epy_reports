@@ -110,9 +110,7 @@ def test_without_epy_docs_the_fence_is_left_alone(monkeypatch):
     assert _diagrams.expand_owner_diagrams(FENCE, "en") == FENCE
 
 
-@pytest.mark.parametrize(
-    "fence", ["mermaid", "nomnoml", "diagram flowchart Caption"]
-)
+@pytest.mark.parametrize("fence", ["diagram flowchart Caption"])
 def test_without_epy_docs_a_diagram_fence_is_refused_by_name(
     monkeypatch, tmp_path, fence
 ):
@@ -127,53 +125,27 @@ def test_without_epy_docs_a_diagram_fence_is_refused_by_name(
 _MERMAID = "Before.\n\n```mermaid\nflowchart LR\nA-->B\n```\n\nAfter.\n"
 
 
-def test_a_mermaid_fence_is_read_as_the_kind_the_owner_decides(
-    owner, monkeypatch
+@pytest.mark.parametrize(
+    ("source", "form"),
+    [
+        (_MERMAID, "mermaid"),
+        ("```{.mermaid}\nflowchart LR\n```\n", "mermaid"),
+        ("```nomnoml\n[A] -> [B]\n```\n", "nomnoml"),
+    ],
+)
+def test_an_unknown_fence_is_refused_by_name_never_rewritten(
+    owner, tmp_path, source, form
 ):
-    seen = []
-    monkeypatch.setattr(
-        _diagrams, "diagram_kind_of", lambda body: seen.append(body) or "flow"
-    )
-    out = _diagrams.expand_owner_diagrams(_MERMAID, "en")
-    assert seen == ["flowchart LR\nA-->B"]
-    assert "<figure data-id='academic' data-lang='en'>" in out
-    assert "```mermaid" not in out
+    with pytest.raises(DiagramError, match=f"{form} diagram at line") as e:
+        _diagrams.expand_owner_diagrams(source, "en")
+    assert f"unknown diagram fence '{form}'" in str(e.value)
+    with pytest.raises(DiagramError, match=f"{form} diagram at line"):
+        _diagrams.expand_owner_diagram_images(source, "en", tmp_path)
 
 
-def test_the_attribute_form_of_a_mermaid_fence_is_read_too(owner, monkeypatch):
-    monkeypatch.setattr(_diagrams, "diagram_kind_of", lambda body: "flow")
-    out = _diagrams.read_legacy_fences("```{.mermaid}\nflowchart LR\n```\n")
-    assert out == "```flow\nflowchart LR\n```\n"
-
-
-def test_an_ambiguous_mermaid_source_is_refused_with_the_owners_words(
-    owner, monkeypatch
-):
-    from epy_export.epy_suite_connect import DiagramError
-
-    def ambiguous(body):
-        raise ValueError(
-            "the source fits several diagram kinds (flowchart, tree)"
-        )
-
-    monkeypatch.setattr(_diagrams, "diagram_kind_of", ambiguous)
-    with pytest.raises(DiagramError) as refused:
-        _diagrams.expand_owner_diagrams(_MERMAID, "en")
-    assert "mermaid diagram at line 3" in str(refused.value)
-    assert "fits several diagram kinds (flowchart, tree)" in str(refused.value)
-
-
-def test_a_nomnoml_fence_is_refused_by_name_and_points_at_class(owner):
-    from epy_export.epy_suite_connect import DiagramError
-
-    with pytest.raises(DiagramError, match="nomnoml diagram at line 1") as e:
-        _diagrams.expand_owner_diagrams("```nomnoml\n[A] -> [B]\n```\n", "en")
-    assert "class diagram" in str(e.value)
-
-
-def test_other_fences_are_not_read_as_legacy_diagrams(owner):
+def test_other_fences_are_not_unknown_fences():
     plain = "```python\nmermaid = 1\n```\n"
-    assert _diagrams.read_legacy_fences(plain) == plain
+    _diagrams.refuse_unknown_fences(plain)
 
 
 def test_diagram_fences_become_image_links_for_word(owner, tmp_path):
@@ -184,27 +156,11 @@ def test_diagram_fences_become_image_links_for_word(owner, tmp_path):
     assert "```flow" not in out
 
 
-def test_a_mermaid_fence_becomes_an_image_through_its_kind(
-    owner, monkeypatch, tmp_path
-):
-    monkeypatch.setattr(_diagrams, "diagram_kind_of", lambda body: "flow")
-    out = _diagrams.expand_owner_diagram_images(_MERMAID, "en", tmp_path)
-    assert (tmp_path / "diagram_1.png").is_file()
-    assert "```mermaid" not in out
-
-
 def test_without_epy_docs_the_images_are_not_drawn(monkeypatch, tmp_path):
     monkeypatch.setattr(_diagrams, "epy_docs_available", lambda: False)
     out = _diagrams.expand_owner_diagram_images(FENCE, "en", tmp_path)
     assert out == FENCE
     assert not list(tmp_path.iterdir())
-
-
-def test_the_real_owner_places_a_mermaid_flowchart():
-    from epy_reports.epy_suite_connect._adapters import docs_bridge
-
-    kind = docs_bridge.diagram_kind_of("flowchart LR\n  A --> B")
-    assert kind == "flowchart"
 
 
 def test_the_owners_captioned_fence_is_drawn_with_its_caption_as_written():
@@ -239,6 +195,7 @@ def _labels(svg: str) -> list[str]:
 
 def test_the_export_route_embeds_exactly_the_owners_searchable_drawing():
     import epy_docs.epy_suite_connect as owner
+
     source = owner.diagram_sample("flowchart", "en")
     out = _diagrams.expand_owner_diagrams(
         f"```flowchart\n{source}\n```\n", "en"
@@ -259,6 +216,7 @@ def test_both_routes_show_the_same_svg(tmp_path):
     """The Quarto route's SVG file and the drawing the export route embeds
     are byte for byte the one the owner draws."""
     import epy_docs.epy_suite_connect as owner
+
     identity = _diagrams.diagram_identity()
     for kind in owner.diagram_kinds():
         source = owner.diagram_sample(kind, "en")
@@ -275,6 +233,7 @@ def test_every_kind_prints_every_label_as_text_in_the_pdf(tmp_path):
     """Real WebEngine: each label of each drawing is found by a text search
     of the printed PDF, whole (a cut label would not be)."""
     import epy_docs.epy_suite_connect as owner
+
     identity = _diagrams.diagram_identity()
     parts = ["# Diagrams\n"]
     expected: dict[str, list[str]] = {}
