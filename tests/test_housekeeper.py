@@ -524,7 +524,7 @@ class TestStandardLayout:
             tmp_path,
             {
                 "tests/test_housekeeper.py": "",
-                "src/epy_reports/epy_suite_connect/_packaging/tool.py": (
+                "src/epy_reports/epy_suite_connect/_installers/tool.py": (
                     "A = 1\n"
                 ),
             },
