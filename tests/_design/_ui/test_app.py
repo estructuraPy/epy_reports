@@ -2439,9 +2439,9 @@ def test_export_via_docs_full_success_starts_a_worker(window, tmp_path):
 
 def test_on_docs_done_ok_shows_status_and_releases_counter(window):
     window._exports_in_flight = 1
-    window._on_docs_done_ok("C:/out")
+    window._on_docs_done_ok("out/docs")
     assert window._exports_in_flight == 0
-    assert "C:/out" in window.statusBar().currentMessage()
+    assert "out/docs" in window.statusBar().currentMessage()
 
 
 def test_the_guide_walks_the_document_steps(window, monkeypatch) -> None:
