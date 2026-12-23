@@ -24,7 +24,7 @@ os.environ.setdefault(
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from epy_export._core._runtime import pin_system_icu  # noqa: E402
+from epy_export.epy_suite_connect import pin_system_icu  # noqa: E402
 
 pin_system_icu()
 

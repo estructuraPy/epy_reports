@@ -45,3 +45,22 @@ def test_the_lazy_report_is_the_real_class_for_pyright(tmp_path) -> None:
         },
     )
     assert 'Type of "Report" is "type[Report]"' in done.stdout, done.stdout
+
+
+
+def test_every_shipped_fix_names_a_module_that_holds_its_literal():
+    import importlib.util
+    from pathlib import Path
+
+    from epy_export import epy_suite_connect as export_door
+
+    from epy_reports import epy_suite_connect as door
+
+    assert all(row in door.SHIPPED_FIXES for row in export_door.SHIPPED_FIXES)
+    for row in door.SHIPPED_FIXES:
+        assert set(row) == {"module", "literal"}
+        spec = importlib.util.find_spec(row["module"])
+        assert spec is not None
+        assert spec.origin is not None
+        source = Path(spec.origin).read_text(encoding="utf-8")
+        assert row["literal"] in source
