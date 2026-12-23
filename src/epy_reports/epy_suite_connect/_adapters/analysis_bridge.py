@@ -1,10 +1,11 @@
 """Bridge between epy_reports and the trace of epy_analysis.
 
 ``epy_analysis`` writes ``trazas_<version>.epyson`` (trace v2). This module
-is the only place that reads it, through the door of ``epy_analysis``, and
-asks that door for the Markdown of one report level. Each emitted step
-already carries its citation line, so a report built from it cites its
-sources.
+is the only place that reads it, through the door of ``epy_analysis``. The
+``basic`` and ``expanded`` levels ask that door for their Markdown; the
+``step_by_step`` level prints every step as a hand calculation through the
+door of ``epy_hand``. Each step carries its citation line, so a report built
+from it cites its sources.
 """
 
 from __future__ import annotations
@@ -23,6 +24,9 @@ LEVELS: Final[dict[str, tuple[str, str]]] = {
     "expanded": ("memoria", "stated"),
     "step_by_step": ("memoria", "expanded"),
 }
+
+HAND_LEVEL: Final[str] = "step_by_step"
+"""The report level whose steps are printed as hand calculations."""
 
 MEMO_DOOR: Final[str] = "epy_docs.epy_suite_connect"
 """The door through which epy_docs publishes the calculation memo."""
@@ -63,7 +67,8 @@ def trace_markdown(
 
     Raises:
         ValueError: ``level`` is not one of :func:`level_ids`.
-        TraceUnavailableError: epy_analysis cannot be reached.
+        TraceUnavailableError: epy_analysis cannot be reached, or epy_hand
+            cannot be reached for the ``step_by_step`` level.
     """
     if level not in LEVELS:
         raise ValueError(
@@ -75,10 +80,47 @@ def trace_markdown(
         door.TraceLevel(trace_level), door.TraceDepth(trace_depth), language
     )
     traces = door.read_traces_file(traces_file)
+    if level == HAND_LEVEL:
+        return _hand_markdown(door, traces, edition)
     emitted = door.emit_trace_entries(
         traces, edition, door.epy_units_presenter(unit_system)
     )
     return "\n".join(emitted.values())
+
+
+def _hand_markdown(door: Any, traces: dict[str, Any], edition: Any) -> str:
+    """Return every step the edition selects, printed as a hand calculation.
+
+    The rule of selection is the door's own: a trace with no catalogue holds
+    only v1 steps and a step the catalogue does not word was converted from
+    v1; the memoria's v1 renderer writes both. The hand calculation shows the
+    kernel's native units: its substitution must stay in the units of the
+    expression, whose coefficients are dimensional, and epy_hand converts
+    every occurrence of a mapped unit, the substituted ones included.
+
+    Raises:
+        TraceUnavailableError: epy_hand cannot be reached; the level never
+            falls back to another writer.
+    """
+    hand = load_backend(HAND_DOOR, why="print the steps as hand calculations")
+    language = edition.language
+    parts: list[str] = []
+    for trace in traces.values():
+        if trace.trace_catalog is None:
+            continue  # v1 steps only: the memoria's v1 renderer writes them
+        catalog = door.load_trace_catalog(*trace.trace_catalog)
+        blocks = [f"## {catalog.title(trace.title_id, language)}\n"]
+        for step in trace.recorded:
+            if not catalog.resolves(step.step_id) or not edition.selects(step):
+                continue
+            blocks.append(f"### {catalog.label(step.step_id, language)}\n")
+            blocks.append(
+                hand.render_trace_step(
+                    step.to_record(), language, unit_map={}
+                ).to_markdown()
+            )
+        parts.append("\n".join(blocks))
+    return "\n".join(parts)
 
 
 def memo_markdown(

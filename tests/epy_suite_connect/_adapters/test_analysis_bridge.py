@@ -21,7 +21,14 @@ class _Door:
         return ("depth", value)
 
     def TraceEdition(self, level, depth, language):  # noqa: N802
-        return SimpleNamespace(level=level, depth=depth, language=language)
+        edition = SimpleNamespace(
+            level=level,
+            depth=depth,
+            language=language,
+            selects=lambda step: step.level != "basic_only",
+        )
+        self.calls["asked_edition"] = edition
+        return edition
 
     def read_traces_file(self, path):
         self.calls["file"] = path
@@ -57,7 +64,6 @@ def test_the_levels_are_basic_expanded_and_step_by_step():
     [
         ("basic", "basic", "stated"),
         ("expanded", "memoria", "stated"),
-        ("step_by_step", "memoria", "expanded"),
     ],
 )
 def test_each_level_asks_the_door_for_its_edition(
@@ -72,6 +78,104 @@ def test_each_level_asks_the_door_for_its_edition(
     assert edition.language == "es"
     assert door.calls["system"] == "SI_kN_m"
     assert text == "## B1 trace-1\n## B2 trace-2"
+
+
+class _HandStep:
+    def __init__(self, step_id, level="memoria"):
+        self.step_id = step_id
+        self.level = level
+
+    def to_record(self):
+        return {"id": self.step_id}
+
+
+class _HandCatalog:
+    def __init__(self, worded):
+        self._worded = worded
+
+    def resolves(self, step_id):
+        return step_id in self._worded
+
+    @staticmethod
+    def title(title_id, language):
+        return f"{title_id}/{language}"
+
+    @staticmethod
+    def label(step_id, language):
+        return f"{step_id}/{language}"
+
+
+class _HandDoor(_Door):
+    """The analysis door and the epy_hand door, in one stand-in."""
+
+    def __init__(self, traces):
+        super().__init__()
+        self._traces = traces
+        self.hand_calls: list[tuple[object, str, object]] = []
+
+    def read_traces_file(self, path):
+        return self._traces
+
+    def load_trace_catalog(self, library, catalog_id):
+        return _HandCatalog({"a", "b", "c"})
+
+    def emit_trace_entries(self, traces, edition, presenter):
+        raise AssertionError("step_by_step never asks for the emitted text")
+
+    def epy_units_presenter(self, system):
+        raise AssertionError("the hand calculation keeps the native units")
+
+    def render_trace_step(self, record, language, unit_map=None):
+        self.hand_calls.append((record, language, unit_map))
+        return SimpleNamespace(to_markdown=lambda: f"HAND {record['id']}")
+
+
+def _hand_trace(steps, catalog=("lib", "cat")):
+    return SimpleNamespace(recorded=steps, trace_catalog=catalog, title_id="t")
+
+
+def test_step_by_step_prints_each_step_as_a_hand_calculation(monkeypatch):
+    trace = _hand_trace(
+        [
+            _HandStep("a"),
+            _HandStep("v1.declared"),
+            _HandStep("b", level="basic_only"),
+            _HandStep("c"),
+        ]
+    )
+    v1_only = _hand_trace([_HandStep("v1.x")], catalog=None)
+    fake = _HandDoor({"B1": trace, "B0": v1_only})
+    monkeypatch.setattr(
+        analysis_bridge, "load_backend", lambda module, *, why: fake
+    )
+    text = analysis_bridge.trace_markdown(
+        "t.epyson", "step_by_step", language="es", unit_system="SI_kN_m"
+    )
+    assert text == "## t/es\n\n### a/es\n\nHAND a\n### c/es\n\nHAND c"
+    assert fake.hand_calls == [
+        ({"id": "a"}, "es", {}),
+        ({"id": "c"}, "es", {}),
+    ]
+    edition = fake.calls["asked_edition"]
+    assert edition.level == ("level", "memoria")
+    assert edition.depth == ("depth", "expanded")
+
+
+def test_step_by_step_without_epy_hand_is_refused(monkeypatch):
+    fake = _HandDoor({"B1": _hand_trace([_HandStep("a")])})
+
+    def load(module, *, why):
+        if module == analysis_bridge.HAND_DOOR:
+            raise analysis_bridge.BackendUnavailableError(f"{why}: {module}")
+        return fake
+
+    monkeypatch.setattr(analysis_bridge, "load_backend", load)
+    with pytest.raises(
+        analysis_bridge.TraceUnavailableError, match="hand calculations"
+    ):
+        analysis_bridge.trace_markdown(
+            "t.epyson", "step_by_step", language="en", unit_system="SI_kN_m"
+        )
 
 
 def test_an_unknown_level_is_refused_by_name(door):
@@ -312,4 +416,52 @@ def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
     assert f"&= {capacity:.5g}\\," in chain
     assert f"= {result.dcr_bending:.4f}" in text
     assert "Overall status:** SAFE" in text
+    assert "2018awca" in text
+
+
+def _real_timber_traces(tmp_path):
+    """The fire bending trace of epy_timber, recorded and written to file."""
+    from epy_export.epy_suite_connect import load_backend
+
+    timber = load_backend("epy_timber", why="run a real kernel")
+    timber_door = load_backend(
+        "epy_timber.epy_suite_connect", why="record its trace"
+    )
+    analysis = load_backend(
+        "epy_analysis.epy_suite_connect", why="write the traces file"
+    )
+    result = timber.check_fire_resistance(
+        b_m=0.140, d_m=0.235, fire_resistance_min=30.0, Fb_MPa=24.0,
+        Fv_MPa=2.5, Mu_kNm=5.0, exposed_faces=3, product_type="glulam",
+        standard="nds_2018",
+    )
+    trace = timber_door.record_fire_trace(
+        result, standard_id="nds_2018", Fb_MPa=24.0, Mu_kNm=5.0
+    )
+    path = analysis.write_traces_file(tmp_path, {"B1": trace}, "0.0.1")
+    return path, trace
+
+
+@pytest.mark.parametrize(
+    ("language", "demand", "capacity"),
+    [("en", "Demand", "Capacity"), ("es", "Demanda", "Capacidad")],
+)
+def test_step_by_step_of_a_real_timber_trace_is_the_hand_calculation(
+    tmp_path, language, demand, capacity
+):
+    path, trace = _real_timber_traces(tmp_path)
+    verdict = trace.recorded[-1]
+
+    text = analysis_bridge.trace_markdown(
+        path, "step_by_step", language=language, unit_system="SI_kN_m"
+    )
+
+    # Every worded step has its heading, and the check prints the kernel's
+    # own numbers through epy_hand: the capacity chain, then the value.
+    assert text.startswith("## ")
+    assert text.count("\n### ") >= len(trace.recorded) - 1
+    after = text.split(rf"\text{{{capacity}}} &= ", 1)[1]
+    assert after.startswith(r"K_{fire} \cdot F_{b} \cdot S_{eff}")
+    assert f"&= {verdict.check.capacity:.5g}\\," in after
+    assert rf"\text{{{demand}}} &= 5\,\mathrm{{kN}}" in text
     assert "2018awca" in text
