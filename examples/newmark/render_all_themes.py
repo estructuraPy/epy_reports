@@ -61,16 +61,16 @@ try:
         add_watermark,
         extract_anchor_pages,
     )
+    from epy_reports._core._exporters._snippets import (
+        parse_front_matter,
+        parse_header_cells,
+    )
 
-    from epy_reports._core._export import _themes as themes
-    from epy_reports._core._export._renderer import (
+    from epy_reports._core._exporters import _themes as themes
+    from epy_reports._core._exporters._renderer import (
         inject_page_numbers,
         normalize_page_size,
         render_markdown,
-    )
-    from epy_reports._core._export._snippets import (
-        parse_front_matter,
-        parse_header_cells,
     )
     from epy_reports._core._utils._design import document_css
 except ImportError:
@@ -82,16 +82,16 @@ except ImportError:
         add_watermark,
         extract_anchor_pages,
     )
+    from epy_reports._core._exporters._snippets import (
+        parse_front_matter,
+        parse_header_cells,
+    )
 
-    from epy_reports._core._export import _themes as themes
-    from epy_reports._core._export._renderer import (
+    from epy_reports._core._exporters import _themes as themes
+    from epy_reports._core._exporters._renderer import (
         inject_page_numbers,
         normalize_page_size,
         render_markdown,
-    )
-    from epy_reports._core._export._snippets import (
-        parse_front_matter,
-        parse_header_cells,
     )
     from epy_reports._core._utils._design import document_css
 

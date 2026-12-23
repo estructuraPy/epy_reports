@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 from epy_export.epy_suite_connect import SHIPPED_FIXES as _EXPORT_SHIPPED_FIXES
 
-from epy_reports.epy_suite_connect._studio import (
+from epy_reports.epy_suite_connect._studio_hooks import (
     _entry_points,
     content,
     diff,
@@ -31,11 +31,11 @@ from epy_reports.epy_suite_connect._studio import (
     version_diff,
     versions,
 )
-from epy_reports.epy_suite_connect._studio._manifest import (
+from epy_reports.epy_suite_connect._studio_hooks._manifest import (
     StudioManifest,
     manifest,
 )
-from epy_reports.epy_suite_connect._studio._registration import (
+from epy_reports.epy_suite_connect._studio_hooks._registration import (
     launch_hint,
     register,
     unregister,
@@ -43,20 +43,20 @@ from epy_reports.epy_suite_connect._studio._registration import (
 
 SHIPPED_FIXES: tuple[dict[str, str], ...] = (
     {
-        "module": "epy_reports._design._ui.tab",
+        "module": "epy_reports._design._widgets.tab",
         "literal": "epy_reports — ANM Ingeniería",
     },
     {
-        "module": "epy_reports._design._ui.app",
+        "module": "epy_reports._design._widgets.app",
         "literal": "AUTOSAVE_INTERVAL_MS",
     },
-    {"module": "epy_reports._core._export._renderer", "literal": "Annexes"},
-    {"module": "epy_reports._core._export._renderer", "literal": "Anexos"},
+    {"module": "epy_reports._core._exporters._renderer", "literal": "Annexes"},
+    {"module": "epy_reports._core._exporters._renderer", "literal": "Anexos"},
     {
-        "module": "epy_reports._core._export._attachments",
+        "module": "epy_reports._core._exporters._attachments",
         "literal": "cover-pdf",
     },
-    {"module": "epy_reports._core._export._renderer", "literal": "PNG"},
+    {"module": "epy_reports._core._exporters._renderer", "literal": "PNG"},
     *_EXPORT_SHIPPED_FIXES,
 )
 """Build probes for the frozen application: each module ships with its literal.

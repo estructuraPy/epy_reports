@@ -323,7 +323,7 @@ def _build_data_tar(png_path: Path) -> bytes:
         # of the venv's site-packages.
         launcher = textwrap.dedent("""\
             #!/bin/sh
-            exec /usr/lib/epy-reports/venv/bin/python -c "import sys; sys.path.insert(0, '/usr/lib/epy-reports'); from epy_reports._design._ui.app import main; sys.exit(main())" "$@"
+            exec /usr/lib/epy-reports/venv/bin/python -c "import sys; sys.path.insert(0, '/usr/lib/epy-reports'); from epy_reports._design._widgets.app import main; sys.exit(main())" "$@"
         """)
         _tar_add_data(tf, f"./usr/bin/{PKG_NAME}", launcher.encode(),
                       mode=0o755)

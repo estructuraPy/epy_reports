@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from epy_export.epy_suite_connect import ThemeDeclarationError
 
-from epy_reports._core._export import _themes as themes
-from epy_reports._core._export._themes_base import Theme
+from epy_reports._core._exporters import _themes as themes
+from epy_reports._core._exporters._themes_base import Theme
 from epy_reports._core._utils._design import (
     DESIGN_BLOCK_LABELS,
     DESIGN_BLOCKS,

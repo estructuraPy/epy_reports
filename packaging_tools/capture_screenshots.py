@@ -37,13 +37,13 @@ from PySide6.QtCore import (  # noqa: E402
 )
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from epy_reports._core import _i18n as i18n  # noqa: E402
-from epy_reports._core._export import _themes as themes  # noqa: E402
-from epy_reports._core._export._theme_store import (  # noqa: E402
+from epy_reports._core import _translations as i18n  # noqa: E402
+from epy_reports._core._exporters import _themes as themes  # noqa: E402
+from epy_reports._core._exporters._theme_store import (  # noqa: E402
     ReportsThemeStore,
 )
 from epy_reports._core._utils._design import document_css  # noqa: E402
-from epy_reports._design._ui.app import MarkdownWindow  # noqa: E402
+from epy_reports._design._widgets.app import MarkdownWindow  # noqa: E402
 
 OUT = ROOT / "src" / "epy_reports" / "_config" / "_media"
 

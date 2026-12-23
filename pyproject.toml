@@ -41,7 +41,7 @@ build = ["pyinstaller>=6.6"]
 dev = ["pytest>=8.0", "ruff>=0.11.0", "tomli>=2.0; python_version < '3.11'"]
 
 [project.gui-scripts]
-epy_reports = "epy_reports._design._ui.app:main"
+epy_reports = "epy_reports._design._widgets.app:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -101,7 +101,7 @@ convention = "google"
 "epy_reports.spec" = ["D", "F821", "E501"]
 # Embedded JavaScript reflow script lives in a triple-quoted string;
 # its lines are JS, not Python, and must stay verbatim.
-"src/epy_reports/_core/_export/_template.py" = ["E501"]
+"src/epy_reports/_core/_exporters/_template.py" = ["E501"]
 # Example scripts favor readability over library docstring/line rules.
 "examples/**/*.py" = ["D", "SIM105", "E501"]
 # Build/release tooling (installer + dev scripts) embeds shell heredocs,

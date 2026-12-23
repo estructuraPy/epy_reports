@@ -138,7 +138,7 @@ the system has an interactive `postinst`.
 
 | Path | Content |
 |------|---------|
-| `/usr/bin/epy-reports` | Shell launcher (exec python3 → epy_reports._design._ui.app:main) |
+| `/usr/bin/epy-reports` | Shell launcher (exec python3 → epy_reports._design._widgets.app:main) |
 | `/usr/lib/epy-reports/epy_reports/` | epy_reports Python package |
 | `/usr/share/applications/epy_reports.desktop` | Desktop entry (MimeType registered) |
 | `/usr/share/mime/packages/epy_reports.xml` | MIME definition for `text/x-quarto-markdown` |

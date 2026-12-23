@@ -21,7 +21,7 @@ SAMPLE_MD = "# Title\n\nSome **bold** body text.\n"
 
 def test_theme_resolves_the_requested_theme_object():
     """_theme() returns the Theme registered under theme_id."""
-    from epy_reports._core._export import _themes as themes
+    from epy_reports._core._exporters import _themes as themes
 
     report = Report(SAMPLE_MD, theme="minimal")
     assert report._theme().id == "minimal"
@@ -30,7 +30,7 @@ def test_theme_resolves_the_requested_theme_object():
 
 def test_an_unknown_theme_id_raises_when_the_theme_is_resolved():
     """An unregistered theme id is an error, not another theme."""
-    from epy_reports._core._export import _themes as themes
+    from epy_reports._core._exporters import _themes as themes
 
     report = Report(SAMPLE_MD, theme="not-a-real-theme")
     with pytest.raises(themes.ThemeNotFoundError):
@@ -157,7 +157,7 @@ def test_to_pdf_forwards_source_theme_and_page_chrome(tmp_path: Path):
     report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
 
     with patch(
-        "epy_reports._core._export._export_pdf.render_report_pdf"
+        "epy_reports._core._exporters._export_pdf.render_report_pdf"
     ) as fake_render:
         result = report.to_pdf(
             out, language="es", fields=PDF_FIELDS, timeout_ms=1234
@@ -183,7 +183,7 @@ def test_to_pdf_default_timeout_is_sixty_seconds(tmp_path: Path):
     report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
 
     with patch(
-        "epy_reports._core._export._export_pdf.render_report_pdf"
+        "epy_reports._core._exporters._export_pdf.render_report_pdf"
     ) as fake_render:
         report.to_pdf(tmp_path / "o.pdf", language="en", fields=PDF_FIELDS)
 
@@ -198,7 +198,7 @@ def test_to_pdf_refuses_a_missing_field_by_name_before_rendering(
     fields = {k: v for k, v in PDF_FIELDS.items() if k != "project_code"}
 
     with patch(
-        "epy_reports._core._export._export_pdf.render_report_pdf"
+        "epy_reports._core._exporters._export_pdf.render_report_pdf"
     ) as fake_render, pytest.raises(Exception, match="project_code"):
         report.to_pdf(tmp_path / "o.pdf", language="es", fields=fields)
 
@@ -210,7 +210,7 @@ def test_to_pdf_refuses_a_language_the_owner_does_not_publish(tmp_path: Path):
     report = Report(SAMPLE_MD, base_dir=tmp_path, theme="corporate")
 
     with patch(
-        "epy_reports._core._export._export_pdf.render_report_pdf"
+        "epy_reports._core._exporters._export_pdf.render_report_pdf"
     ) as fake_render, pytest.raises(Exception, match="fr"):
         report.to_pdf(tmp_path / "o.pdf", language="fr", fields=PDF_FIELDS)
 
@@ -233,9 +233,9 @@ class TestImportability:
 
     def test_lazy_renderer_module_is_public(self):
         # Sibling libraries patch the renderer's seams; the census forbids
-        # reaching epy_reports._core._export._renderer directly, so the
+        # reaching epy_reports._core._exporters._renderer directly, so the
         # module is published as a lazy attribute of the package.
-        from epy_reports._core._export import _renderer as renderer
+        from epy_reports._core._exporters import _renderer as renderer
 
         assert er.renderer is renderer
 
@@ -333,7 +333,7 @@ class TestReportMethods:
 class TestReportInit:
     def test_the_theme_left_out_is_the_first_published_identity(self):
         from epy_reports import Report
-        from epy_reports._core._export import _themes as themes
+        from epy_reports._core._exporters import _themes as themes
 
         r = Report("# Title\n\nBody")
         assert r.theme_id == themes.first_id()

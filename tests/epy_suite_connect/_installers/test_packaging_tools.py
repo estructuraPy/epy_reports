@@ -15,8 +15,8 @@ from PySide6 import QtCore, QtWidgets
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication
 
-from epy_reports._core import _i18n as i18n
-from epy_reports._design._ui import app as app_mod
+from epy_reports._core import _translations as i18n
+from epy_reports._design._widgets import app as app_mod
 from packaging_tools import capture_screenshots as cs
 from packaging_tools import make_icon as mi
 
@@ -352,7 +352,7 @@ def test_make_icon_trailer_does_not_touch_the_bundled_icon(tmp_path):
 
 
 def test_app_trailer_exits_through_main(monkeypatch, tmp_path, capsys):
-    from epy_reports._design._ui import app as app_mod
+    from epy_reports._design._widgets import app as app_mod
 
     monkeypatch.setattr(sys, "argv", ["epy_reports", "--help"])
     real = Path(app_mod.__file__)
@@ -428,7 +428,7 @@ class _StopError(Exception):
 def test_capture_screenshots_takes_the_identity_from_the_argument_or_the_first_published(
     monkeypatch, qapp, given
 ):
-    from epy_reports._core._export import _themes as themes
+    from epy_reports._core._exporters import _themes as themes
     from packaging_tools import capture_screenshots as cs
 
     asked: list[str] = []
@@ -450,9 +450,9 @@ def test_capture_screenshots_takes_the_identity_from_the_argument_or_the_first_p
 def test_capture_screenshots_trailer_bootstraps_a_fresh_qapplication(
     monkeypatch, tmp_path, capsys
 ):
-    from epy_reports._core._export import _themes as themes
+    from epy_reports._core._exporters import _themes as themes
     from epy_reports._core._utils import _design
-    from epy_reports._design._ui import app as app_mod
+    from epy_reports._design._widgets import app as app_mod
     from packaging_tools import capture_screenshots as cs
 
     calls: dict = {}

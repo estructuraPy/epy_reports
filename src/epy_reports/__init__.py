@@ -12,7 +12,7 @@ Single public API for the suite (mirrors ``epy_slides.SlideDeck`` /
         "report.pdf", language="es", fields={"project_code": "ESP-001"}
     )
 
-The GUI application is ``epy_reports._design._ui.app:main``; the facade
+The GUI application is ``epy_reports._design._widgets.app:main``; the facade
 below is the importable, scriptable entry point and pulls in Qt only for
 ``to_pdf``.
 """
@@ -24,8 +24,8 @@ from typing import TYPE_CHECKING
 from epy_export.epy_suite_connect import figure_to_markdown
 
 if TYPE_CHECKING:
-    from epy_reports._core._export._renderer import render_markdown
-    from epy_reports._core._export._themes import get as get_theme
+    from epy_reports._core._exporters._renderer import render_markdown
+    from epy_reports._core._exporters._themes import get as get_theme
     from epy_reports._core._utils._design import document_css
 
 __version__ = "0.8.1"
@@ -71,7 +71,7 @@ def __getattr__(name: str) -> object:
     """Resolve the heavyweight rendering exports on first use."""
     if name in _LAZY:
         if name == "get_theme":
-            from epy_reports._core._export import _themes as themes
+            from epy_reports._core._exporters import _themes as themes
 
             return themes.get
         if name == "document_css":
@@ -82,10 +82,10 @@ def __getattr__(name: str) -> object:
             # The module itself, so a sibling can patch its seams (the census
             # forbids reaching the private leaf directly). Lazy for the same
             # reason as render_markdown below: it pulls the Markdown stack in.
-            from epy_reports._core._export import _renderer as renderer
+            from epy_reports._core._exporters import _renderer as renderer
 
             return renderer
-        from epy_reports._core._export._renderer import render_markdown
+        from epy_reports._core._exporters._renderer import render_markdown
 
         return render_markdown
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

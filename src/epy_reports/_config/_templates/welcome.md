@@ -553,8 +553,8 @@ complete, self-contained HTML document:
 
 ```python
 from pathlib import Path
-from epy_reports._core._export import _themes as themes
-from epy_reports._core._export._renderer import render_markdown
+from epy_reports._core._exporters import _themes as themes
+from epy_reports._core._exporters._renderer import render_markdown
 
 source = Path("report.md").read_text(encoding="utf-8")
 html = render_markdown(
@@ -569,7 +569,7 @@ Path("report.html").write_text(html, encoding="utf-8")
 ## Themes
 
 ```python
-from epy_reports._core._export import _themes as themes
+from epy_reports._core._exporters import _themes as themes
 
 print(list(themes.THEMES))          # the 9 theme ids
 css = themes.get("academic").to_css()   # ":root { … }" override block

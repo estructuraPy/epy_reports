@@ -366,14 +366,14 @@ _STANDARD_FILES = {
     "src/epy_reports/_core/_utils/__init__.py": _DOC,
     "src/epy_reports/_core/_utils/_calc.py": "VALUE = 1\n",
     "src/epy_reports/_design/__init__.py": _DOC,
-    "src/epy_reports/_design/_ui/__init__.py": _DOC,
-    "src/epy_reports/_design/_ui/app.py": "VALUE = 1\n",
+    "src/epy_reports/_design/_widgets/__init__.py": _DOC,
+    "src/epy_reports/_design/_widgets/app.py": "VALUE = 1\n",
     "src/epy_reports/epy_suite_connect/__init__.py": _DOC,
     "tests/__init__.py": _DOC,
     "tests/test_init.py": "",
     "tests/test_report.py": "",
     "tests/_core/_utils/test_calc.py": "",
-    "tests/_design/_ui/test_app.py": "",
+    "tests/_design/_widgets/test_app.py": "",
 }
 
 

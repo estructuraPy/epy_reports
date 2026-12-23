@@ -7,7 +7,7 @@ producer is worse than one that claims none.
 
 Required keywords are added upstream, in another repository, and a call
 site that misses one fails only when that line is REACHED. This one was
-`_ui/tab.py` -- the PDF export of the window itself -- so the defect
+`_widgets/tab.py` -- the PDF export of the window itself -- so the defect
 shipped: every export from the interface raised TypeError, and the
 `except (OSError, RuntimeError)` around it does not even catch that.
 

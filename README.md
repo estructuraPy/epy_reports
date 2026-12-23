@@ -35,7 +35,7 @@ pip install -e .
 ## Run
 
 ```bash
-epy_reports            # gui-script entry point (epy_reports._design._ui.app:main)
+epy_reports            # gui-script entry point (epy_reports._design._widgets.app:main)
 ```
 
 ## Build frozen .exe (Windows)
@@ -118,7 +118,7 @@ src/epy_reports/
 │   ├── _i18n/           ← translations
 │   ├── _loaders/        ← .epyson loader
 │   └── _utils/          ← design blocks, Windows file association
-├── _design/_ui/         ← Qt GUI (app.py is the gui-script entry point)
+├── _design/_widgets/         ← Qt GUI (app.py is the gui-script entry point)
 └── epy_suite_connect/   ← adapters, studio registration, packaging tooling
 ```
 

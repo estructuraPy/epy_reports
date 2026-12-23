@@ -103,17 +103,16 @@ def _is_prose(text: str) -> bool:
 
 
 def _ui_files() -> list[Path]:
-    return sorted((PACKAGE / "_design" / "_ui").glob("*.py"))
+    return sorted((PACKAGE / "_design" / "_widgets").glob("*.py"))
 
 
 def _i18n_source() -> str:
     for candidate in (
-        PACKAGE / "_core" / "_i18n" / "__init__.py",
-        PACKAGE / "_core" / "_i18n.py",
+        PACKAGE / "_core" / "_translations" / "__init__.py",
     ):
         if candidate.is_file():
             return candidate.read_text(encoding="utf-8")
-    raise AssertionError(f"no _i18n module under {PACKAGE}")
+    raise AssertionError(f"no _translations module under {PACKAGE}")
 
 
 def _es_keys() -> set[str]:

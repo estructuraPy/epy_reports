@@ -16,7 +16,7 @@ from epy_reports.epy_suite_connect._adapters.docs_bridge import (
 
 def _first_theme_id() -> str:
     """Return the first identity ePy Docs publishes."""
-    from epy_reports._core._export import _themes as themes  # noqa: PLC0415
+    from epy_reports._core._exporters import _themes as themes  # noqa: PLC0415
 
     return themes.first_id()
 
@@ -105,7 +105,7 @@ class Report:
 
     def _theme(self):
         """Return the active Theme object, laid out in the page format."""
-        from epy_reports._core._export import (
+        from epy_reports._core._exporters import (
             _themes as themes,  # noqa: PLC0415
         )
 
@@ -123,7 +123,7 @@ class Report:
 
     def to_html(self, path: str | Path, *, continuous: bool = True) -> Path:
         """Write a self-contained HTML page (continuous web document)."""
-        from epy_reports._core._export._renderer import (
+        from epy_reports._core._exporters._renderer import (
             render_markdown,  # noqa: PLC0415
         )
 
@@ -152,7 +152,7 @@ class Report:
 
     def to_docx(self, path: str | Path) -> Path:
         """Write a Word document (Markdown engine + theme reference doc)."""
-        from epy_reports._core._export._renderer import (
+        from epy_reports._core._exporters._renderer import (
             export_docx,  # noqa: PLC0415
         )
 
@@ -198,7 +198,7 @@ class Report:
             page_sheet_mm,
         )
 
-        from epy_reports._core._export._export_pdf import (  # noqa: PLC0415
+        from epy_reports._core._exporters._export_pdf import (  # noqa: PLC0415
             render_report_pdf,
         )
 

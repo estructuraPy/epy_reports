@@ -40,7 +40,7 @@ from epy_export.epy_suite_connect import (
 from epy_export.epy_suite_connect import design_block as _design_block
 from epy_export.epy_suite_connect import design_css as _design_css
 
-from epy_reports._core._export._themes_base import Theme
+from epy_reports._core._exporters._themes_base import Theme
 
 __all__ = [
     "DESIGN_BLOCKS",

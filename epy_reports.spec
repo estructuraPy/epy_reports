@@ -51,7 +51,7 @@ hiddenimports += [
 ]
 
 a = Analysis(
-    ["src/epy_reports/_design/_ui/app.py"],
+    ["src/epy_reports/_design/_widgets/app.py"],
     pathex=["src"],
     binaries=binaries,
     datas=datas,
