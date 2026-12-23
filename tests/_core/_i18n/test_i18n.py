@@ -71,18 +71,18 @@ def test_dead_widget_observer_dropped_on_language_switch():
     def live_observer():
         calls.append(i18n.current_language())
 
-    i18n._observers.append(dead_observer)
-    i18n._observers.append(live_observer)
+    i18n.TRANSLATOR.observers.append(dead_observer)
+    i18n.TRANSLATOR.observers.append(live_observer)
     try:
         i18n.set_language("es")
-        assert dead_observer not in i18n._observers
+        assert dead_observer not in i18n.TRANSLATOR.observers
         assert calls == ["es"]
         i18n.set_language("en")
         assert calls == ["es", "en"]
     finally:
         for cb in (dead_observer, live_observer):
-            if cb in i18n._observers:
-                i18n._observers.remove(cb)
+            if cb in i18n.TRANSLATOR.observers:
+                i18n.TRANSLATOR.observers.remove(cb)
 
 
 def test_other_runtime_errors_still_propagate():
@@ -91,13 +91,13 @@ def test_other_runtime_errors_still_propagate():
     def broken_observer():
         raise RuntimeError("boom")
 
-    i18n._observers.append(broken_observer)
+    i18n.TRANSLATOR.observers.append(broken_observer)
     try:
         with pytest.raises(RuntimeError, match="boom"):
             i18n.set_language("es")
-        assert broken_observer in i18n._observers
+        assert broken_observer in i18n.TRANSLATOR.observers
     finally:
-        i18n._observers.remove(broken_observer)
+        i18n.TRANSLATOR.observers.remove(broken_observer)
         i18n.set_language("en")
 
 
