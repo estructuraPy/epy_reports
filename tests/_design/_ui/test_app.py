@@ -322,11 +322,11 @@ def test_current_page_size_reads_front_matter(window):
 
 def test_current_csl_key_defaults_to_ieee(window):
     """A document without a csl field reports the IEEE default."""
-    from epy_reports._core._export._renderer import DEFAULT_CSL_STYLE
+    from epy_export.epy_suite_connect import citation_style
 
     tab = window._new_tab()
     tab.editor.setPlainText("# No csl here\n")
-    assert window._current_csl_key_from_tab(tab) == DEFAULT_CSL_STYLE
+    assert window._current_csl_key_from_tab(tab) == citation_style(None, None)
 
 
 def test_insert_cross_ref_name_inserts_at_caret(window):
@@ -844,9 +844,9 @@ def test_set_page_size_no_change_shows_status(window):
 
 
 def test_current_csl_key_defaults_without_a_tab(window):
-    from epy_reports._core._export._renderer import DEFAULT_CSL_STYLE
+    from epy_export.epy_suite_connect import citation_style
 
-    assert window._current_csl_key_from_tab(None) == DEFAULT_CSL_STYLE
+    assert window._current_csl_key_from_tab(None) == citation_style(None, None)
 
 
 def test_set_csl_style_noop_without_a_tab(window):
@@ -2555,7 +2555,7 @@ def test_open_updates_opens_the_release_page(window, monkeypatch):
     """Check for updates delegates to epy_export's release opener."""
     calls = []
     monkeypatch.setattr(
-        "epy_export.open_releases",
+        "epy_export.epy_suite_connect.open_releases",
         lambda app_id, parent: calls.append((app_id, parent)),
     )
     window._open_updates()

@@ -19,8 +19,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from epy_export.epy_suite_connect import (
-    citation_options,
-    citation_style_names,
+    document_citations,
     expand_plotly,
     has_plotly,
     markdown_to_docx,
@@ -36,29 +35,6 @@ from epy_reports._core._export._diagrams import (
     expand_owner_diagrams,
 )
 from epy_reports._core._export._template import build_html_document
-from epy_reports.epy_suite_connect._adapters.docs_bridge import docs_asset
-
-# Citation Style Language: short names users can type in YAML (``csl:
-# ieee``) or pick from the View > Citation style menu, mapped to the
-# asset id under which ePy Docs, the owner of the styles, publishes the
-# .csl file.
-CSL_STYLES: dict[str, str] = {
-    "ieee":      "csl_ieee",
-    "apa":       "csl_apa",
-    "chicago":   "csl_chicago_author_date",
-    "harvard":   "csl_harvard_cite_them_right",
-    "mla":       "csl_modern_language_association",
-    "acs":       "csl_american_chemical_society",
-    "ama":       "csl_american_medical_association",
-    "vancouver": "csl_elsevier_vancouver",
-    "nature":    "csl_nature",
-    "science":   "csl_science",
-    "asce":      "csl_american_society_of_civil_engineers",
-    "elsevier":  "csl_elsevier_harvard",
-    "springer":  "csl_springer_basic_author_date",
-    "apsa":      "csl_american_political_science_association",
-}
-DEFAULT_CSL_STYLE = "ieee"
 
 # Page sizes — single source of truth shared by the paged preview
 # (CSS sheet dimensions) and the PDF export (QPageLayout). Each value
@@ -139,27 +115,6 @@ def page_size_dimensions(value: str | None) -> tuple[float, float]:
     return PAGE_SIZES[normalize_page_size(value)]
 
 
-def _resolve_csl(
-    csl_value: str | None, base_dir: Path | None
-) -> Path | None:
-    """Resolve a YAML ``csl:`` value to an existing ``.csl`` file.
-
-    The value may be (1) a short name like ``ieee`` / ``apa`` /
-    ``chicago`` that maps to a bundled stylesheet, (2) a relative path
-    to a ``.csl`` next to the document, or (3) an absolute path.
-    ``None`` or an empty value selects the default (IEEE) so every
-    document picks up a styled bibliography without setup. A short name
-    is resolved through ePy Docs, the owner of the styles.
-
-    Raises:
-        BridgeUnavailableError: A short name was asked and ePy Docs
-            cannot be reached.
-    """
-    key = (csl_value or DEFAULT_CSL_STYLE).strip().lower()
-    if key in CSL_STYLES:
-        return docs_asset(CSL_STYLES[key])
-    return _resolve_doc_path(csl_value or "", base_dir)
-
 CALLOUT_KINDS = ("note", "tip", "warning", "important", "caution")
 
 
@@ -172,40 +127,6 @@ _CALLOUT_OPEN_RE = re.compile(
 )
 
 _TITLE_ATTR_RE = re.compile(r'title="([^"]*)"')
-
-
-def _resolve_doc_path(value: str, base_dir: Path | None) -> Path | None:
-    """Resolve a path declared in YAML metadata.
-
-    ``value`` is interpreted relative to ``base_dir`` (the directory of
-    the .qmd file) unless it is absolute. Returns ``None`` when the
-    resolved path does not exist on disk.
-    """
-    candidate = Path(value)
-    if not candidate.is_absolute() and base_dir is not None:
-        candidate = (base_dir / candidate).resolve()
-    return candidate if candidate.is_file() else None
-
-
-def _citation_options(
-    metadata: dict[str, str], base_dir: Path | None
-) -> tuple[Path | None, str | Path | None]:
-    """Resolve the bibliography and style front matter of a document.
-
-    The reading is shared (``epy_export``); this module supplies the keys
-    that name the style and the way a value resolves to a file.
-
-    Returns:
-        ``(bibliography file or None, style id / .csl path or None)``.
-    """
-    return citation_options(
-        metadata,
-        base_dir,
-        style_keys=("csl",),
-        resolve_doc_path=_resolve_doc_path,
-        resolve_csl=_resolve_csl,
-        style_names=citation_style_names,
-    )
 
 
 def _expand_quarto_callouts(source: str) -> str:
@@ -1300,7 +1221,7 @@ def export_docx(
     prepared = _expand_page_breaks(prepared)
     prepared, svg_tmp = _rasterize_svgs_for_docx(prepared, base_dir)
 
-    bibliography, csl = _citation_options(metadata, base_dir)
+    bibliography, csl = document_citations(metadata, base_dir)
     reference = (
         reference_doc
         if reference_doc is not None and reference_doc.is_file()
@@ -1418,7 +1339,7 @@ def render_markdown(
     prepared = expand_plotly(prepared, static=for_export)
     plotly_flag = has_plotly(prepared)
 
-    bibliography, csl = _citation_options(metadata, base_dir)
+    bibliography, csl = document_citations(metadata, base_dir)
     body = markdown_to_html(
         prepared,
         bibliography=bibliography,

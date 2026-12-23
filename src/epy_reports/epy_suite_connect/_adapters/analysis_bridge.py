@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Final
 
-from epy_export import BackendUnavailableError, load_backend
+from epy_export.epy_suite_connect import BackendUnavailableError, load_backend
 
 ANALYSIS_DOOR: Final[str] = "epy_analysis.epy_suite_connect"
 """The door through which epy_analysis publishes its traces."""

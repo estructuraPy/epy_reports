@@ -11,14 +11,15 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from epy_export import ORGANIZATION, apply_chrome
 from epy_export.epy_suite_connect import (
+    ORGANIZATION,
     DiagramError,
     EditorWindowMixin,
     FileAssociation,
     Label,
     ThemeController,
     appearance_label,
+    apply_chrome,
     dispatch_cli,
     file_association,
     find_labels,
@@ -664,14 +665,14 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         self.act_new_bib_entry.triggered.connect(self._new_bib_entry)
 
         # Citation style — IEEE by default, APA / Chicago selectable.
-        from epy_reports._core._export._renderer import (
-            CSL_STYLES,  # noqa: PLC0415
+        from epy_export.epy_suite_connect import (  # noqa: PLC0415
+            citation_aliases,
         )
 
         self.csl_group = QActionGroup(self)
         self.csl_group.setExclusive(True)
         self.csl_actions: dict[str, QAction] = {}
-        for key in CSL_STYLES:
+        for key in citation_aliases():
             act = QAction(key.upper(), self, checkable=True)
             act.triggered.connect(
                 lambda _checked=False, k=key: self._set_csl_style(k)
@@ -1145,7 +1146,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
 
     def _open_updates(self) -> None:
         """Open the release page for this application."""
-        from epy_export import open_releases  # noqa: PLC0415
+        from epy_export.epy_suite_connect import open_releases  # noqa: PLC0415
 
         open_releases("epy_reports", self)
 
@@ -1336,16 +1337,17 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         absent) maps to the IEEE default so the menu always reflects
         an effective state.
         """
-        from epy_reports._core._export._renderer import (  # noqa: PLC0415
-            CSL_STYLES,
-            DEFAULT_CSL_STYLE,
+        from epy_export.epy_suite_connect import (  # noqa: PLC0415
+            citation_aliases,
+            citation_style,
         )
 
+        default = str(citation_style(None, None))
         if tab is None:
-            return DEFAULT_CSL_STYLE
+            return default
         meta = parse_front_matter(tab.editor.toPlainText())
         value = (meta.get("csl") or "").strip().lower()
-        return value if value in CSL_STYLES else DEFAULT_CSL_STYLE
+        return value if value in citation_aliases() else default
 
     def _set_csl_style(self, key: str) -> None:
         """Write ``csl: <key>`` into the active tab's YAML front matter."""
@@ -1985,8 +1987,8 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
 def _run_gui(files: list[str]) -> int:
     """Boot the Qt application and open ``files`` in tabs."""
     app = QApplication(sys.argv)
-    from epy_export import apply_theme  # noqa: PLC0415
     from epy_export.epy_suite_connect import (  # noqa: PLC0415
+        apply_theme,  # noqa: PLC0415
         install_header,
         studio_launcher,
     )

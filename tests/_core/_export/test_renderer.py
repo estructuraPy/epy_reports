@@ -18,14 +18,10 @@ from epy_reports import figure_to_markdown
 from epy_reports._core import _i18n
 from epy_reports._core._export import _renderer as renderer
 from epy_reports._core._export._renderer import (
-    CSL_STYLES,
-    DEFAULT_CSL_STYLE,
     DEFAULT_PAGE_SIZE,
     PAGE_SIZES,
-    _citation_options,
     _effective_lang,
     _resolve_crossrefs,
-    _resolve_csl,
     build_equation_list_html,
     build_figure_list_html,
     build_table_list_html,
@@ -467,113 +463,17 @@ def test_unlabeled_equation_block_toggles_state_closed():
     assert "[Equation 1](#eq-e)" in out
 
 
-def test_default_resolves_to_ieee():
-    path = _resolve_csl(None, None)
-    assert path is not None
-    assert path.name == "csl_ieee.csl"
+def test_citations_are_read_through_the_export_door(tmp_path: Path):
+    """The renderer keeps no citation reading of its own (E2-37)."""
+    from epy_export import epy_suite_connect as door
 
-
-def test_empty_string_resolves_to_ieee():
-    path = _resolve_csl("", None)
-    assert path is not None
-    assert path.name == "csl_ieee.csl"
-
-
-@pytest.mark.parametrize("key,expected", [
-    ("ieee", "csl_ieee.csl"),
-    ("apa", "csl_apa.csl"),
-    ("chicago", "csl_chicago_author_date.csl"),
-])
-def test_short_names_resolve_to_bundled(key, expected):
-    path = _resolve_csl(key, None)
-    assert path is not None
-    assert path.name == expected
-
-
-def test_short_name_is_case_insensitive():
-    assert _resolve_csl("IEEE", None) == _resolve_csl("ieee", None)
-    assert _resolve_csl("Apa", None) == _resolve_csl("apa", None)
-
-
-def test_unknown_short_name_falls_through_to_path():
-    # Not a known key and not an existing path → None (caller skips --csl)
-    assert _resolve_csl("unknown-style", None) is None
-
-
-def test_custom_path_resolves_when_present(tmp_path: Path):
-    custom = tmp_path / "custom.csl"
-    custom.write_text("<style/>", encoding="utf-8")
-    path = _resolve_csl(str(custom), tmp_path)
-    assert path is not None
-    assert path.resolve() == custom.resolve()
-
-
-def test_relative_path_resolves_against_base_dir(tmp_path: Path):
-    custom = tmp_path / "local.csl"
-    custom.write_text("<style/>", encoding="utf-8")
-    path = _resolve_csl("local.csl", tmp_path)
-    assert path is not None
-    assert path.name == "local.csl"
-
-
-def test_base_styles_registered():
-    # The CSL catalog grows over time (ASCE, Vancouver, Nature, ...); the
-    # three base styles must always stay registered.
-    assert {"ieee", "apa", "chicago"} <= set(CSL_STYLES)
-
-
-def test_default_is_ieee():
-    assert DEFAULT_CSL_STYLE == "ieee"
-
-
-def test_citation_options_inject_the_default_style(tmp_path: Path):
-    bib = tmp_path / "refs.bib"
-    bib.write_text("@misc{a, title={t}}\n", encoding="utf-8")
-    bibliography, csl = _citation_options(
-        {"bibliography": "refs.bib"}, tmp_path
-    )
-    assert bibliography == bib.resolve() or bibliography == bib
-    assert csl == "ieee", "the default IEEE style must be injected"
-
-
-def test_citation_options_respect_yaml_csl(tmp_path: Path):
-    bib = tmp_path / "refs.bib"
-    bib.write_text("@misc{a, title={t}}\n", encoding="utf-8")
-    _, csl = _citation_options(
-        {"bibliography": "refs.bib", "csl": "apa"}, tmp_path
-    )
-    assert csl == "apa"
-    _, csl = _citation_options(
+    assert renderer.document_citations is door.document_citations
+    for name in ("CSL_STYLES", "DEFAULT_CSL_STYLE", "_resolve_csl"):
+        assert not hasattr(renderer, name), name
+    (tmp_path / "refs.bib").write_text("", encoding="utf-8")
+    assert renderer.document_citations(
         {"bibliography": "refs.bib", "csl": "chicago"}, tmp_path
-    )
-    assert csl == "chicago-author-date"
-
-
-def test_citation_options_pass_a_custom_csl_as_a_path(tmp_path: Path):
-    bib = tmp_path / "refs.bib"
-    bib.write_text("@misc{a, title={t}}\n", encoding="utf-8")
-    custom = tmp_path / "house.csl"
-    custom.write_text("<style/>", encoding="utf-8")
-    _, csl = _citation_options(
-        {"bibliography": "refs.bib", "csl": "house.csl"}, tmp_path
-    )
-    assert csl == custom.resolve() or csl == custom
-
-
-def test_citation_options_unresolved_csl_uses_the_engine_default(
-    tmp_path: Path,
-):
-    bib = tmp_path / "refs.bib"
-    bib.write_text("@misc{a, title={t}}\n", encoding="utf-8")
-    bibliography, csl = _citation_options(
-        {"bibliography": "refs.bib", "csl": "no-such-style"}, tmp_path
-    )
-    assert bibliography is not None
-    assert csl is None
-
-
-def test_no_bibliography_no_options(tmp_path: Path):
-    assert _citation_options({}, tmp_path) == (None, None)
+    ) == ((tmp_path / "refs.bib").resolve(), "chicago-author-date")
 
 
 def test_figure_numbering_and_caption():
@@ -994,34 +894,6 @@ def test_inject_page_numbers_applies_offset():
     html = '<span class="page-num" data-ref="fig-a"></span>'
     out = inject_page_numbers(html, {"fig-a": 5}, offset=2)
     assert '>3<' in out
-
-
-# ---------------------------------------------------------------------------
-# _resolve_csl: the owner of the styles must be reachable
-# ---------------------------------------------------------------------------
-
-
-def test_resolve_csl_refuses_by_name_when_epy_docs_is_unreachable(monkeypatch):
-    """A short name needs ePy Docs; without it the call refuses."""
-    from epy_reports.epy_suite_connect._adapters import docs_bridge
-
-    def _absent(module: str, *, why: str) -> object:
-        raise docs_bridge.BridgeUnavailableError(f"{why} needs {module}")
-
-    monkeypatch.setattr(docs_bridge, "load_backend", _absent)
-    with pytest.raises(docs_bridge.BridgeUnavailableError, match="epy_docs"):
-        renderer._resolve_csl("ieee", None)
-
-
-# ---------------------------------------------------------------------------
-# _citation_options: a declared bibliography that is not on disk
-# ---------------------------------------------------------------------------
-
-
-def test_citation_options_missing_file_returns_nothing(tmp_path):
-    assert renderer._citation_options(
-        {"bibliography": "missing.bib"}, tmp_path
-    ) == (None, None)
 
 
 # ---------------------------------------------------------------------------

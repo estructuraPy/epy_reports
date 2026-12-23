@@ -41,17 +41,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from epy_export import (
+from epy_export.epy_suite_connect import (
     DOCUMENT_TYPES,
     EngineUnavailableError,
     RenderOptions,
     appearances,
-    available,
+    format_ids,
     load_backend,
+    read_identity,
     render,
 )
 from epy_export.epy_suite_connect import docs_asset as _shared_docs_asset
-from epy_export.epy_suite_connect import format_ids, read_identity
+from epy_export.epy_suite_connect import (
+    engine_available as available,
+)
 
 ENGINE_ID = "docs"
 IDENTITY_DOOR = "epy_docs.epy_suite_connect"

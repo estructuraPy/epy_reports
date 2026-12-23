@@ -10,7 +10,7 @@ import weakref
 from collections.abc import Callable
 from pathlib import Path
 
-import epy_export
+from epy_export import epy_suite_connect as export_door
 from epy_export.epy_suite_connect import (
     DiagramInsertDialog,
     EditorTabMixin,
@@ -254,7 +254,7 @@ class MarkdownTab(EditorTabMixin, QWidget):
         """
         if self._path is None:
             return False
-        epy_export.write_text_atomic(self._path, self.editor.toPlainText())
+        export_door.write_text_atomic(self._path, self.editor.toPlainText())
         self._set_dirty(False)
         return True
 
@@ -463,7 +463,7 @@ class MarkdownTab(EditorTabMixin, QWidget):
                     # `_core._pdf_footer` this used to name has not
                     # existed since the extraction, and every PDF export
                     # from the window raised ModuleNotFoundError here.
-                    _pdf_footer = epy_export
+                    _pdf_footer = export_door
 
                     # BEFORE the stamping, which is what numbers these
                     # pages: the annexes are part of the document, so
@@ -582,7 +582,7 @@ class MarkdownTab(EditorTabMixin, QWidget):
             if not ok:
                 finalize(False, 1)
                 return
-            anchor_to_page = epy_export.extract_anchor_pages(pass1_pdf)
+            anchor_to_page = export_door.extract_anchor_pages(pass1_pdf)
             segments = _section_segments(anchor_to_page)
             # Section markers are page breaks, not body content; exclude them
             # when locating the first content page.

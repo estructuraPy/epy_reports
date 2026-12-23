@@ -9,10 +9,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import epy_export
 import fitz
 import pytest
 import shiboken6
+from epy_export import epy_suite_connect as export_door
 from PySide6 import QtWebEngineWidgets
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QApplication
@@ -247,7 +247,7 @@ def test_no_named_destinations_with_cover_starts_page_two(
 def test_named_destinations_trigger_second_pass(qapp, tmp_path, monkeypatch):
     _install_fake_webview(monkeypatch, pages=4)
     monkeypatch.setattr(
-        epy_export,
+        export_door,
         "extract_anchor_pages",
         lambda pdf_path: {
             "toc-h-1": 1,
@@ -287,7 +287,7 @@ def test_pass2_print_failure_raises_runtimeerror(qapp, tmp_path, monkeypatch):
     made to fail."""
     _install_fake_webview(monkeypatch, print_ok=[True, False])
     monkeypatch.setattr(
-        epy_export, "extract_anchor_pages", lambda pdf_path: {"fig-a": 1}
+        export_door, "extract_anchor_pages", lambda pdf_path: {"fig-a": 1}
     )
     with pytest.raises(RuntimeError, match="pass 2"):
         _render(

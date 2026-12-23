@@ -1281,12 +1281,12 @@ def test_export_pdf_no_named_destinations_single_pass(tab, tmp_path):
 def test_export_pdf_with_named_destinations_two_pass(
     tab, tmp_path, monkeypatch
 ):
-    import epy_export
+    from epy_export import epy_suite_connect as export_door
 
     tab.set_initial_text("# Title\n\nBody.\n", path=None)
     tab.view = _FakeTabView(pages=3)
     monkeypatch.setattr(
-        epy_export,
+        export_door,
         "extract_anchor_pages",
         lambda pdf_path: {
             "toc-h-1": 1, "fig-a": 2,
@@ -1399,12 +1399,12 @@ def test_export_pdf_gives_up_waiting_for_paged_js_after_timeout(
 def test_export_pdf_finalize_error_reports_not_ok(tab, tmp_path, monkeypatch):
     """A stamping failure (add_metadata raising) is caught, reported as
     not-ok, and still cleans up the temp dir / restores the preview."""
-    import epy_export
+    from epy_export import epy_suite_connect as export_door
 
     def _raise(*args, **kwargs):
         raise OSError("disk full")
 
-    monkeypatch.setattr(epy_export, "add_metadata", _raise)
+    monkeypatch.setattr(export_door, "add_metadata", _raise)
     tab.set_initial_text("# Title\n\nBody.\n", path=None)
     tab.view = _FakeTabView(pages=1)
     done = []

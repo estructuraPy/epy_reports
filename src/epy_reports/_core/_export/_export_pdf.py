@@ -74,14 +74,14 @@ def render_report_pdf(
     """
     import shutil  # noqa: PLC0415
 
-    # The stamping moved to epy_export, where it lives once instead
-    # of twice. Bound to the old local name so the call sites below
-    # read as they did: this commit is a MOVE, and a diff that also
-    # renames seven call sites hides whether anything else changed.
-    import epy_export as _pdf_footer  # noqa: PLC0415
-    from epy_export import eval_js, pump  # noqa: PLC0415
+    # The stamping lives once, in epy_export, reached through its door.
+    # Bound to the old local name so the seven call sites below read as
+    # they did.
+    from epy_export import epy_suite_connect as _pdf_footer  # noqa: PLC0415
     from epy_export.epy_suite_connect import (  # noqa: PLC0415
         application,
+        eval_js,
+        pump,
         release_view,
     )
     from PySide6.QtCore import (  # noqa: PLC0415

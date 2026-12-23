@@ -13,8 +13,7 @@ from urllib.parse import unquote
 # Front-matter semantics, which is epy_export's charter. The two
 # copies differed only in how much of the rule their docstring
 # wrote down; the accepted spellings were already the same.
-from epy_export import is_truthy
-from epy_export.epy_suite_connect import base_href
+from epy_export.epy_suite_connect import base_href, is_truthy
 
 _PAGEDJS_RUNNER = """
 <script>

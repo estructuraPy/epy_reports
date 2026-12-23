@@ -9,8 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from epy_export import require_pdfs
-from epy_export.epy_suite_connect import parse_path_list
+from epy_export.epy_suite_connect import parse_path_list, require_pdfs
 
 
 def resolve_pdf_attachments(
