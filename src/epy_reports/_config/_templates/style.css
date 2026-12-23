@@ -195,13 +195,20 @@ header.doc-meta .doc-date { font-style: italic; }
 
 /* ---------- Inline code & code blocks ---------- */
 
+/* The tint hugs the glyphs: a side padding as wide as a space would read
+   as a space before a comma or a closing bracket that follows the span. A
+   vertical padding would paint over the line above wherever the leading is
+   tight (a caption), so the tint stays inside the line box. A span broken
+   across lines is tinted on each line. */
 code {
     font-family: var(--font-family-code);
     background: var(--code-bg);
     color: var(--code-fg);
-    padding: 0.18em 0.4em;
-    border-radius: 6px;
+    padding: 0 0.12em;
+    border-radius: 3px;
     font-size: 0.88em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
 }
 
 pre {

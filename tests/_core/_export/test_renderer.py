@@ -1417,3 +1417,17 @@ def test_a_table_breaks_across_pages_and_a_cell_never_cuts_a_code_word():
     assert "thead {\n    break-after: avoid;" in css
     assert "overflow-wrap: anywhere;\n        word-break: normal" not in css
     assert "table td code {\n        overflow-wrap: normal;" in css
+
+
+def test_an_inline_code_tint_hugs_its_glyphs():
+    """R2: a side padding well under a space, none above or below."""
+    from importlib import resources
+
+    css = (
+        resources.files("epy_reports._config._templates")
+        .joinpath("style.css")
+        .read_text(encoding="utf-8")
+    )
+    rule = css.split("\ncode {\n", 1)[1].split("}", 1)[0]
+    assert "padding: 0 0.12em;" in rule
+    assert "box-decoration-break: clone;" in rule
