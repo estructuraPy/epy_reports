@@ -72,7 +72,7 @@ def _build_sandbox(base: Path) -> dict[str, Path]:
     # Protected source
     src = base / "src" / "mylib"
     src.mkdir(parents=True)
-    (src / "module.py").write_text("# source")
+    (src / "module.py").write_text("# source", encoding="utf-8")
     paths["source_py"] = src / "module.py"
 
     # __pycache__ dir + .pyc inside
@@ -103,8 +103,8 @@ def _build_sandbox(base: Path) -> dict[str, Path]:
     paths["pyo_file"] = pyo
 
     # Protected file at root
-    (base / "housekeeper.py").write_text("# housekeeper")
-    (base / "pyproject.toml").write_text("[project]")
+    (base / "housekeeper.py").write_text("# housekeeper", encoding="utf-8")
+    (base / "pyproject.toml").write_text("[project]", encoding="utf-8")
 
     return paths
 
