@@ -112,7 +112,7 @@ src/epy_reports/
 │   ├── _layouts/        ← layout themes (*.epyson)
 │   ├── _media/          ← branding and screenshots
 │   ├── _templates/      ← style.css, demo documents
-│   └── _vendor/         ← bundled JS libraries
+│   └── _vendors/        ← bundled JS libraries
 ├── _core/
 │   ├── _export/         ← renderer, templates, themes, bib, snippets, diagrams, PDF/DOCX export
 │   ├── _i18n/           ← translations

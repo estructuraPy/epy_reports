@@ -530,9 +530,9 @@ def test_watermark_css_escapes_html_in_the_value():
 
 
 def test_mathjax_bundle_is_the_declared_vendor_file():
-    """The MathJax bundle is inlined from the ``_vendor`` catalog."""
+    """The MathJax bundle is inlined from the ``_vendors`` catalog."""
     catalog = json.loads(
-        resources.files("epy_reports._config._vendor")
+        resources.files("epy_reports._config._vendors")
         .joinpath("vendor_libraries.epyson")
         .read_text(encoding="utf-8")
     )
@@ -543,7 +543,7 @@ def test_mathjax_bundle_is_the_declared_vendor_file():
 def test_no_diagram_engine_is_bundled_any_more():
     """Diagrams are drawn by their owner; no engine script ships here."""
     catalog = json.loads(
-        resources.files("epy_reports._config._vendor")
+        resources.files("epy_reports._config._vendors")
         .joinpath("vendor_libraries.epyson")
         .read_text(encoding="utf-8")
     )

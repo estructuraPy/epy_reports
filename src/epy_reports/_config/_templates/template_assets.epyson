@@ -1,5 +1,5 @@
 {
-  "catalog_id": "template_assets",
+  "template_id": "template_assets",
   "description": "The document stylesheet and the demo and welcome manuals.",
   "files": [
     "demo.md",

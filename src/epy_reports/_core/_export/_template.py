@@ -110,7 +110,7 @@ def _load_mathjax_script() -> str:
     on every render call.
     """
     js = (
-        resources.files("epy_reports._config._vendor")
+        resources.files("epy_reports._config._vendors")
         .joinpath("tex-svg-full.js")
         .read_text(encoding="utf-8")
     )
@@ -125,7 +125,7 @@ def _load_plotly_script() -> str:
     PDF and HTML export all work offline.
     """
     js = (
-        resources.files("epy_reports._config._vendor")
+        resources.files("epy_reports._config._vendors")
         .joinpath("plotly.min.js")
         .read_text(encoding="utf-8")
     )
@@ -471,7 +471,7 @@ def _pagedjs_head(page_chrome: str) -> str:
         "</style>\n"
     )
     polyfill = (
-        resources.files("epy_reports._config._vendor")
+        resources.files("epy_reports._config._vendors")
         .joinpath("paged.polyfill.min.js")
         .read_text(encoding="utf-8")
     )

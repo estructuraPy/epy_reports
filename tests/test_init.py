@@ -148,20 +148,26 @@ class TestImportWithoutPySide6:
 
 _CONFIG = Path(str(resources.files("epy_reports._config")))
 _CATALOGS = {
-    "_media": "media_assets",
-    "_templates": "template_assets",
-    "_vendor": "vendor_libraries",
+    "_media": ("medium_id", "media_assets"),
+    "_templates": ("template_id", "template_assets"),
+    "_vendors": ("vendor_id", "vendor_libraries"),
 }
 
 
-@pytest.mark.parametrize(("folder", "catalog_id"), sorted(_CATALOGS.items()))
-def test_asset_folder_matches_its_declaring_epyson(folder, catalog_id):
-    """The ``files`` list of a folder's catalog names exactly its assets."""
+@pytest.mark.parametrize(("folder", "declared"), sorted(_CATALOGS.items()))
+def test_asset_folder_matches_its_declaring_epyson(folder, declared):
+    """The ``files`` list of a folder's catalog names exactly its assets.
+
+    The catalog opens with the id key of its folder (``<singular>_id``),
+    equal to its file stem.
+    """
+    id_key, catalog_id = declared
     directory = _CONFIG / folder
     catalog = json.loads(
         (directory / f"{catalog_id}.epyson").read_text(encoding="utf-8")
     )
-    assert catalog["catalog_id"] == catalog_id
+    assert next(iter(catalog)) == id_key
+    assert catalog[id_key] == catalog_id
     present = {
         p.name
         for p in directory.iterdir()

@@ -1,5 +1,5 @@
 {
-  "catalog_id": "vendor_libraries",
+  "vendor_id": "vendor_libraries",
   "description": "Third-party JavaScript embedded in exported pages, with each library's licence and version.",
   "files": [
     "paged.polyfill.min.js",

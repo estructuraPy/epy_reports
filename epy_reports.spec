@@ -43,7 +43,7 @@ hiddenimports += collect_submodules("pygments")
 hiddenimports += [
     "epy_reports._config._media",
     "epy_reports._config._templates",
-    "epy_reports._config._vendor",
+    "epy_reports._config._vendors",
     # Lazy-imported inside _pdf_footer.add_watermark for the grayscale
     # watermark; PyInstaller may miss the in-function import.
     "PIL",

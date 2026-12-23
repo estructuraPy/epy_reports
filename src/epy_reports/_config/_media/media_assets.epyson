@@ -1,5 +1,5 @@
 {
-  "catalog_id": "media_assets",
+  "medium_id": "media_assets",
   "description": "Bundled images: application branding and the manual's screenshots.",
   "files": [
     "dlg_bib.png",
