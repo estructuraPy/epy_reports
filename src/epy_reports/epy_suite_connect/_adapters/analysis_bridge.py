@@ -198,18 +198,6 @@ def _memo_checks(
             if step.cite_key
             else []
         )
-        check = docs.MemoCheck(
-            name=name,
-            description=name,
-            formula_latex=step.symbol,
-            inputs={"demand": values.demand, "capacity": values.capacity},
-            input_units={"demand": values.unit, "capacity": values.unit},
-            result_value=values.dcr,
-            result_unit="",
-            dcr=values.dcr,
-            status=MEMO_STATUS[step.status],
-            code_refs=refs,
-        )
         try:
             hand = load_backend(HAND_DOOR, why="render the hand calculation")
         except BackendUnavailableError as error:
@@ -218,9 +206,24 @@ def _memo_checks(
                 f"check {step.step_id!r}: {error}"
             ) from error
         # The memo prints the hand calculation in place of its own blocks;
-        # no unit map: the kernel's native units.
-        check.calc_markdown = hand.render_trace_check(
+        # no unit map: the kernel's native units. A check that carries its
+        # rendered trace may be dimensionless (an interaction ratio).
+        calc_markdown = hand.render_trace_check(
             step.to_record(), language, unit_map={}
         ).to_markdown()
-        checks.append(check)
+        checks.append(
+            docs.MemoCheck(
+                name=name,
+                description=name,
+                formula_latex=step.symbol,
+                inputs={"demand": values.demand, "capacity": values.capacity},
+                input_units={"demand": values.unit, "capacity": values.unit},
+                result_value=values.dcr,
+                result_unit="",
+                dcr=values.dcr,
+                status=MEMO_STATUS[step.status],
+                code_refs=refs,
+                calc_markdown=calc_markdown,
+            )
+        )
     return checks

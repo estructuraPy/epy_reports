@@ -369,38 +369,44 @@ def test_checks_without_numbers_are_refused_never_computed(monkeypatch):
         analysis_bridge.memo_markdown("t.epyson", **_ARGS)
 
 
+def _fire_checked_beam():
+    """A real timber beam checked in fire (NDS 2018 Ch. 16) with its trace."""
+    from epy_export.epy_suite_connect import load_backend
+
+    timber = load_backend("epy_timber", why="run a real kernel")
+    beam = timber.TimberBeam(
+        section_id="6x10",
+        material_id="dougfir_larch_no2",
+        span_m=4.0,
+        unbraced_length_m=0.0,
+        standard="nds_2018",
+        philosophy="LRFD",
+        load_duration="ten_years",
+        moisture_content=12.0,
+        temperature_c=20.0,
+    )
+    demand = timber.FireDemand(
+        resistance_min=60.0, exposed_faces=3, Nx_kN=0.0, My_kNm=5.0, Mz_kNm=0.0
+    )
+    result = beam.check_fire(demand, unbraced_length_m=0.0)
+    return result, beam.get_trace()
+
+
 def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
     """A real kernel, recorded with ``record_check`` and read back from file.
 
-    The fire bending check of epy_timber records demand, capacity, unit and
-    DCR; the memo must print exactly those, never recompute them.
+    The fire check of epy_timber records the reduced section, the fire
+    member strength and the interaction ratio; the memo must print exactly
+    those, never recompute them, even for a dimensionless check.
     """
     from epy_export import load_backend
 
-    timber = load_backend("epy_timber", why="run a real kernel")
-    timber_door = load_backend(
-        "epy_timber.epy_suite_connect", why="record its trace"
-    )
     analysis = load_backend(
         "epy_analysis.epy_suite_connect", why="write the traces file"
     )
-    result = timber.check_fire_resistance(
-        b_m=0.140,
-        d_m=0.235,
-        fire_resistance_min=30.0,
-        Fb_MPa=24.0,
-        Fv_MPa=2.5,
-        Mu_kNm=5.0,
-        exposed_faces=3,
-        product_type="glulam",
-        standard="nds_2018",
-    )
-    trace = timber_door.record_fire_trace(
-        result, standard_id="nds_2018", Fb_MPa=24.0, Mu_kNm=5.0
-    )
+    result, trace = _fire_checked_beam()
     verdict = trace.recorded[-1]
-    capacity = verdict.check.capacity
-    assert capacity == trace.recorded[-2].result.value
+    assert verdict.check.dcr == result["dcr"]
     path = analysis.write_traces_file(tmp_path, {"B1": trace}, "0.0.1")
 
     text = analysis_bridge.memo_markdown(
@@ -412,43 +418,24 @@ def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
         library="epy_timber",
     )
 
-    assert r"\text{Demand} &= 5\,\mathrm{kN}·\mathrm{m}" in text
-    # The kernel records how it reached the capacity, so the memo writes
-    # the formula, the substituted values, and then the kernel's own number.
-    after = text.split(r"\text{Capacity} &= ", 1)[1]
-    chain = after.split(r"\text{Demand-capacity ratio}", 1)[0]
-    assert chain.startswith(r"K_{fire} \cdot F_{b} \cdot S_{eff}")
-    assert f"&= {capacity:.5g}\\," in chain
-    assert f"= {result.dcr_bending:.4f}" in text
+    # The kernel records the bending stress it checked and the ratio; the
+    # memo writes the kernel's own numbers through epy_hand.
+    assert "## 1. Interaction ratio of the member in fire" in text
+    assert r"f_{b,y} &= " in text
+    assert f"\\text{{Demand}} &= {result['dcr']:.5g}" in text
+    assert r"\text{Capacity} &= 1" in text
     assert "Overall status:** SAFE" in text
-    assert "2018awch" in text
+    assert "2018awch, section Sec. 16.2.3" in text
 
 
 def _real_timber_traces(tmp_path):
-    """The fire bending trace of epy_timber, recorded and written to file."""
+    """The fire trace of epy_timber, recorded and written to file."""
     from epy_export.epy_suite_connect import load_backend
 
-    timber = load_backend("epy_timber", why="run a real kernel")
-    timber_door = load_backend(
-        "epy_timber.epy_suite_connect", why="record its trace"
-    )
     analysis = load_backend(
         "epy_analysis.epy_suite_connect", why="write the traces file"
     )
-    result = timber.check_fire_resistance(
-        b_m=0.140,
-        d_m=0.235,
-        fire_resistance_min=30.0,
-        Fb_MPa=24.0,
-        Fv_MPa=2.5,
-        Mu_kNm=5.0,
-        exposed_faces=3,
-        product_type="glulam",
-        standard="nds_2018",
-    )
-    trace = timber_door.record_fire_trace(
-        result, standard_id="nds_2018", Fb_MPa=24.0, Mu_kNm=5.0
-    )
+    _, trace = _fire_checked_beam()
     path = analysis.write_traces_file(tmp_path, {"B1": trace}, "0.0.1")
     return path, trace
 
@@ -468,11 +455,12 @@ def test_step_by_step_of_a_real_timber_trace_is_the_hand_calculation(
     )
 
     # Every worded step has its heading, and the check prints the kernel's
-    # own numbers through epy_hand: the capacity chain, then the value.
+    # own numbers through epy_hand: the char depth, the fire strength and
+    # the interaction ratio.
     assert text.startswith("## ")
     assert text.count("\n### ") >= len(trace.recorded) - 1
-    after = text.split(rf"\text{{{capacity}}} &= ", 1)[1]
-    assert after.startswith(r"K_{fire} \cdot F_{b} \cdot S_{eff}")
-    assert f"&= {verdict.check.capacity:.5g}\\," in after
-    assert rf"\text{{{demand}}} &= 5\,\mathrm{{kN}}" in text
+    assert r"a_{char} &= \frac{\beta_{n}" in text
+    assert r"F_{b}' &= F_{b}^{\ast} \cdot" in text
+    assert rf"\text{{{demand}}} &= {verdict.check.demand:.5g}" in text
+    assert rf"\text{{{capacity}}} &= 1" in text
     assert "2018awch" in text

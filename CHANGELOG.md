@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A calc memo builds each check with the hand calculation that epy_hand rendered,
+  so a dimensionless check (an interaction ratio) reaches the memo instead of being
+  refused for having no unit. The real-kernel memo tests read the timber fire check
+  of NDS 2018 Chapter 16 (`FireDemand`, `TimberBeam.check_fire`).
 - The 14 citation styles and the 9 Word reference documents are owned by `epy_docs`;
   `epy_reports` resolves them by id through `epy_docs.epy_suite_connect` and keeps no
   copy (the `_config/_citations` package, the `*.docx` templates and
