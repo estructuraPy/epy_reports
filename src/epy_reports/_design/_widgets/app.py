@@ -646,16 +646,16 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         self.act_new_bib_entry.setShortcut(QKeySequence("Ctrl+Shift+N"))
         self.act_new_bib_entry.triggered.connect(self._new_bib_entry)
 
-        # Citation style — IEEE by default, APA / Chicago selectable.
+        # Citation style — the declared style ids, IEEE by default.
         from epy_export.epy_suite_connect import (  # noqa: PLC0415
-            citation_aliases,
+            citation_style_names,
         )
 
         self.csl_group = QActionGroup(self)
         self.csl_group.setExclusive(True)
         self.csl_actions: dict[str, QAction] = {}
-        for key in citation_aliases():
-            act = QAction(key.upper(), self, checkable=True)
+        for key in citation_style_names():
+            act = QAction(key, self, checkable=True)
             act.triggered.connect(
                 lambda _checked=False, k=key: self._set_csl_style(k)
             )
@@ -1296,14 +1296,13 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
     def _current_csl_key_from_tab(self, tab) -> str:
         """Return the bundled-style key the active document currently uses.
 
-        The YAML ``csl:`` field is checked first. A short name that
-        matches a bundled style wins; anything else (custom path or
-        absent) maps to the IEEE default so the menu always reflects
-        an effective state.
+        The YAML ``csl:`` field is checked first. A style id the owner
+        declares wins; anything else (custom path or absent) maps to the
+        declared default so the menu always reflects an effective state.
         """
         from epy_export.epy_suite_connect import (  # noqa: PLC0415
-            citation_aliases,
             citation_style,
+            citation_style_names,
         )
 
         default = str(citation_style(None, None))
@@ -1311,10 +1310,20 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             return default
         meta = parse_front_matter(tab.editor.toPlainText())
         value = (meta.get("csl") or "").strip().lower()
-        return value if value in citation_aliases() else default
+        return value if value in citation_style_names() else default
 
     def _set_csl_style(self, key: str) -> None:
-        """Write ``csl: <key>`` into the active tab's YAML front matter."""
+        """Write ``csl: <key>`` into the active tab's YAML front matter.
+
+        Raises:
+            ValueError: ``key`` is not a declared citation style id.
+        """
+        from epy_export.epy_suite_connect import (  # noqa: PLC0415
+            citation_style_names,
+        )
+
+        if key not in citation_style_names():
+            raise ValueError(f"unknown citation style id: {key!r}")
         tab = self._current_tab()
         if tab is None:
             return
@@ -1323,7 +1332,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         if updated == text:
             self.statusBar().showMessage(
                 i18n.tr("Citation style: {style} (no change)").format(
-                    style=key.upper()
+                    style=key
                 ),
                 3000,
             )
@@ -1334,7 +1343,7 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         cursor.insertText(updated)
         cursor.endEditBlock()
         self.statusBar().showMessage(
-            i18n.tr("Citation style: {style}").format(style=key.upper()),
+            i18n.tr("Citation style: {style}").format(style=key),
             3000,
         )
 

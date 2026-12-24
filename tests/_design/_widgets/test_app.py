@@ -312,6 +312,28 @@ def test_set_csl_style_writes_front_matter(window):
     assert "csl: apa" in tab.editor.toPlainText()
 
 
+def test_set_csl_style_refuses_a_short_name(window):
+    """A short alias is refused by name, never translated."""
+    tab = window._new_tab()
+    tab.editor.setPlainText("# Title\n")
+    with pytest.raises(ValueError, match="chicago"):
+        window._set_csl_style("chicago")
+
+
+def test_csl_menu_offers_declared_ids_only(window):
+    from epy_export.epy_suite_connect import citation_style_names
+
+    assert tuple(window.csl_actions) == citation_style_names()
+
+
+def test_current_csl_key_reads_a_declared_id(window):
+    tab = window._new_tab()
+    tab.editor.setPlainText("---\ncsl: chicago-author-date\n---\n\nB\n")
+    assert window._current_csl_key_from_tab(tab) == "chicago-author-date"
+    tab.editor.setPlainText("---\ncsl: chicago\n---\n\nB\n")
+    assert window._current_csl_key_from_tab(tab) == "ieee"
+
+
 def test_current_page_size_reads_front_matter(window):
     """The current page size reflects the document front matter."""
     tab = window._new_tab()
