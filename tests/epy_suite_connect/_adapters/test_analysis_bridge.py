@@ -421,7 +421,7 @@ def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
     assert f"&= {capacity:.5g}\\," in chain
     assert f"= {result.dcr_bending:.4f}" in text
     assert "Overall status:** SAFE" in text
-    assert "2018awca" in text
+    assert "2018awch" in text
 
 
 def _real_timber_traces(tmp_path):
@@ -475,4 +475,4 @@ def test_step_by_step_of_a_real_timber_trace_is_the_hand_calculation(
     assert after.startswith(r"K_{fire} \cdot F_{b} \cdot S_{eff}")
     assert f"&= {verdict.check.capacity:.5g}\\," in after
     assert rf"\text{{{demand}}} &= 5\,\mathrm{{kN}}" in text
-    assert "2018awca" in text
+    assert "2018awch" in text

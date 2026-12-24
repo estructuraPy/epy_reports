@@ -211,18 +211,17 @@ def test_load_all_themes_offers_exactly_the_published_identities(user_dir):
 
 
 
-def test_user_themes_dir_falls_back_when_qt_unavailable(monkeypatch):
-    """A broken/absent Qt runtime still resolves a themes directory.
+def test_user_themes_dir_without_qt_names_the_extra_it_needs(monkeypatch):
+    """With no Qt runtime the themes directory is refused by name.
 
-    Simulated by hiding QStandardPaths from PySide6.QtCore so the
-    module-level ``from PySide6.QtCore import QStandardPaths`` raises
-    ImportError, exactly as it would with no Qt runtime at all.
+    Simulated by hiding QStandardPaths from PySide6.QtCore, exactly as a
+    missing Qt runtime would; nothing stands in for it.
     """
     from PySide6 import QtCore
 
     monkeypatch.delattr(QtCore, "QStandardPaths", raising=False)
-    path = epyson.user_themes_dir()
-    assert path.parts[-2:] == ("epy_reports", "themes")
+    with pytest.raises(RuntimeError, match=r"epy_export\[qt\]"):
+        epyson.user_themes_dir()
 
 
 def test_apply_palette_falls_back_when_variable_font_unavailable(
