@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import plotly.graph_objects as go
 import pytest
-from epy_export.epy_suite_connect import expand_plotly
+from epy_export.epy_suite_connect import CitationStyleError, expand_plotly
 from PySide6.QtWidgets import QApplication
 
 from epy_reports import figure_to_markdown
@@ -472,8 +472,12 @@ def test_citations_are_read_through_the_export_door(tmp_path: Path):
         assert not hasattr(renderer, name), name
     (tmp_path / "refs.bib").write_text("", encoding="utf-8")
     assert renderer.document_citations(
-        {"bibliography": "refs.bib", "csl": "chicago"}, tmp_path
+        {"bibliography": "refs.bib", "csl": "chicago-author-date"}, tmp_path
     ) == ((tmp_path / "refs.bib").resolve(), "chicago-author-date")
+    with pytest.raises(CitationStyleError, match="'chicago'"):
+        renderer.document_citations(
+            {"bibliography": "refs.bib", "csl": "chicago"}, tmp_path
+        )
 
 
 def test_figure_numbering_and_caption():

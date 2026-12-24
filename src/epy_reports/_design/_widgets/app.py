@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from epy_export.epy_suite_connect import (
     ORGANIZATION,
+    CitationStyleError,
     DiagramError,
     EditorWindowMixin,
     FileAssociation,
@@ -912,7 +913,11 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
         menu.addAction(self.act_link_bib)
         menu.addAction(self.act_new_bib_entry)
         style_sub = menu.addMenu("Citation style")
-        current_style = self._current_csl_key_from_tab(tab)
+        try:
+            current_style = self._current_csl_key_from_tab(tab)
+        except CitationStyleError as error:
+            self.statusBar().showMessage(str(error), 8000)
+            current_style = None
         for key, act in self.csl_actions.items():
             act.setChecked(key == current_style)
             style_sub.addAction(act)
@@ -1293,24 +1298,28 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             5000,
         )
 
-    def _current_csl_key_from_tab(self, tab) -> str:
-        """Return the bundled-style key the active document currently uses.
+    def _current_csl_key_from_tab(self, tab) -> str | None:
+        """Return the declared style id the active document uses.
 
-        The YAML ``csl:`` field is checked first. A style id the owner
-        declares wins; anything else (custom path or absent) maps to the
-        declared default so the menu always reflects an effective state.
+        The YAML ``csl:`` field is read by the family's one citation
+        reading. An absent field is the declared default; a ``.csl`` file
+        that is not a declared style checks no menu item (``None``).
+
+        Raises:
+            CitationStyleError: Naming the value, when the field is neither
+                a declared style id nor a ``.csl`` file.
         """
         from epy_export.epy_suite_connect import (  # noqa: PLC0415
             citation_style,
-            citation_style_names,
         )
 
-        default = str(citation_style(None, None))
         if tab is None:
-            return default
+            return str(citation_style(None, None))
         meta = parse_front_matter(tab.editor.toPlainText())
-        value = (meta.get("csl") or "").strip().lower()
-        return value if value in citation_style_names() else default
+        base_dir = tab.path.parent if tab.path is not None else None
+        value = (meta.get("csl") or "").strip() or None
+        style = citation_style(value, base_dir)
+        return style if isinstance(style, str) else None
 
     def _set_csl_style(self, key: str) -> None:
         """Write ``csl: <key>`` into the active tab's YAML front matter.

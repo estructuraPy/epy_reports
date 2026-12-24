@@ -327,11 +327,30 @@ def test_csl_menu_offers_declared_ids_only(window):
 
 
 def test_current_csl_key_reads_a_declared_id(window):
+    from epy_export.epy_suite_connect import CitationStyleError
+
     tab = window._new_tab()
     tab.editor.setPlainText("---\ncsl: chicago-author-date\n---\n\nB\n")
     assert window._current_csl_key_from_tab(tab) == "chicago-author-date"
     tab.editor.setPlainText("---\ncsl: chicago\n---\n\nB\n")
-    assert window._current_csl_key_from_tab(tab) == "ieee"
+    with pytest.raises(CitationStyleError, match="'chicago'"):
+        window._current_csl_key_from_tab(tab)
+
+
+def test_current_csl_key_of_a_csl_file_checks_no_item(window, tmp_path):
+    house = tmp_path / "house.csl"
+    house.write_text("<style/>", encoding="utf-8")
+    tab = window._new_tab()
+    tab.editor.setPlainText(f"---\ncsl: {house}\n---\n\nB\n")
+    assert window._current_csl_key_from_tab(tab) is None
+
+
+def test_the_style_submenu_names_an_undeclared_value_in_the_status_bar(window):
+    tab = window._new_tab()
+    tab.editor.setPlainText("---\ncsl: chicago\n---\n\nB\n")
+    window._populate_references_menu()
+    assert "'chicago'" in window.statusBar().currentMessage()
+    assert not any(act.isChecked() for act in window.csl_actions.values())
 
 
 def test_current_page_size_reads_front_matter(window):
