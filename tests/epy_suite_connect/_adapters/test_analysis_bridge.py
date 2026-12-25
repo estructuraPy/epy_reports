@@ -69,7 +69,11 @@ def test_each_level_asks_the_door_for_its_edition(
     door, level, trace_level, trace_depth
 ):
     text = analysis_bridge.trace_markdown(
-        "trazas_0_0_1.epyson", level, language="es", unit_system="SI_kN_m"
+        "trazas_0_0_1.epyson",
+        level,
+        language="es",
+        unit_system="SI_kN_m",
+        **_PAGE,
     )
     edition = door.calls["edition"]
     assert edition.level == ("level", trace_level)
@@ -77,6 +81,9 @@ def test_each_level_asks_the_door_for_its_edition(
     assert edition.language == "es"
     assert door.calls["system"] == "SI_kN_m"
     assert text == "## B1 trace-1\n## B2 trace-2"
+
+
+_PAGE = {"text_width_mm": 160.0, "font_size_pt": 11.0}
 
 
 class _HandStep:
@@ -105,6 +112,8 @@ class _HandCatalog:
 
 
 class _HandDoor(_Door):
+    TextWidth = staticmethod(lambda width_mm, size_pt: (width_mm, size_pt))
+
     """The analysis door and the epy_hand door, in one stand-in."""
 
     def __init__(self, traces):
@@ -126,7 +135,9 @@ class _HandDoor(_Door):
 
     def render_trace_step(self, record, language, unit_map=None):
         self.hand_calls.append((record, language, unit_map))
-        return SimpleNamespace(to_markdown=lambda: f"HAND {record['id']}")
+        return SimpleNamespace(
+            to_markdown=lambda width: f"HAND {record['id']}"
+        )
 
 
 def _hand_trace(steps, catalog=("lib", "cat")):
@@ -148,7 +159,11 @@ def test_step_by_step_prints_each_step_as_a_hand_calculation(monkeypatch):
         analysis_bridge, "load_backend", lambda module, *, why: fake
     )
     text = analysis_bridge.trace_markdown(
-        "t.epyson", "step_by_step", language="es", unit_system="SI_kN_m"
+        "t.epyson",
+        "step_by_step",
+        language="es",
+        unit_system="SI_kN_m",
+        **_PAGE,
     )
     assert text == "## t/es\n\n### a/es\n\nHAND a\n### c/es\n\nHAND c"
     assert fake.hand_calls == [
@@ -171,14 +186,22 @@ def test_step_by_step_without_epy_hand_is_refused(monkeypatch):
     monkeypatch.setattr(analysis_bridge, "load_backend", load)
     with pytest.raises(BackendUnavailableError, match="hand calculations"):
         analysis_bridge.trace_markdown(
-            "t.epyson", "step_by_step", language="en", unit_system="SI_kN_m"
+            "t.epyson",
+            "step_by_step",
+            language="en",
+            unit_system="SI_kN_m",
+            **_PAGE,
         )
 
 
 def test_an_unknown_level_is_refused_by_name(door):
     with pytest.raises(ValueError, match="'detailed'"):
         analysis_bridge.trace_markdown(
-            "t.epyson", "detailed", language="en", unit_system="SI_kN_m"
+            "t.epyson",
+            "detailed",
+            language="en",
+            unit_system="SI_kN_m",
+            **_PAGE,
         )
 
 
@@ -190,7 +213,7 @@ def test_an_unreachable_door_is_refused(monkeypatch):
     error = BackendUnavailableError
     with pytest.raises(error, match="epy_analysis"):
         analysis_bridge.trace_markdown(
-            "t.epyson", "basic", language="en", unit_system="SI_kN_m"
+            "t.epyson", "basic", language="en", unit_system="SI_kN_m", **_PAGE
         )
 
 
@@ -258,9 +281,13 @@ class _MemoDoor(_Door):
     def MemoCheck(self, **kwargs):  # noqa: N802
         return SimpleNamespace(**kwargs)
 
+    TextWidth = staticmethod(lambda width_mm, size_pt: (width_mm, size_pt))
+
     def render_trace_check(self, record, language, unit_map=None):
         self.hand_call = (record, language, unit_map)
-        return SimpleNamespace(to_markdown=lambda: f"HAND {record['id']}")
+        return SimpleNamespace(
+            to_markdown=lambda width: f"HAND {record['id']}"
+        )
 
 
 def _memo(monkeypatch, traces, gaps=()):
@@ -272,6 +299,8 @@ def _memo(monkeypatch, traces, gaps=()):
 
 
 _ARGS = {
+    "text_width_mm": 160.0,
+    "font_size_pt": 11.0,
     "language": "en",
     "project_name": "P",
     "element_kind": "beam",
@@ -416,6 +445,7 @@ def test_the_memo_of_a_real_timber_trace_prints_the_kernels_numbers(tmp_path):
         element_kind="beam",
         standard_id="nds_2018",
         library="epy_timber",
+        **_PAGE,
     )
 
     # The kernel records the bending stress it checked and the ratio; the
@@ -451,7 +481,7 @@ def test_step_by_step_of_a_real_timber_trace_is_the_hand_calculation(
     verdict = trace.recorded[-1]
 
     text = analysis_bridge.trace_markdown(
-        path, "step_by_step", language=language, unit_system="SI_kN_m"
+        path, "step_by_step", language=language, unit_system="SI_kN_m", **_PAGE
     )
 
     # Every worded step has its heading, and the check prints the kernel's

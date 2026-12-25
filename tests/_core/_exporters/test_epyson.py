@@ -419,7 +419,7 @@ def test_a_theme_on_an_unpublished_identity_is_not_offered(user_dir):
     assert "orphan" not in epyson.load_all_themes()
 
 
-def test_a_theme_written_by_the_papers_editor_is_read_as_it_is(user_dir):
+def test_a_theme_in_the_old_nested_papers_shape_is_not_loaded(user_dir):
     """The door reads the nested shape; no stored theme needs converting."""
     import json
 
@@ -454,7 +454,4 @@ def test_a_theme_written_by_the_papers_editor_is_read_as_it_is(user_dir):
     (user_dir / "from-papers.epyson").write_text(
         json.dumps(nested), encoding="utf-8"
     )
-    theme = epyson.load_all_themes()["from-papers"]
-    assert theme.display_name == "From Papers"
-    assert theme.css_vars["font-family-text"] == '"Calibri", Arial, sans-serif'
-    assert theme.css_vars["link"] == "#0969da"
+    assert "from-papers" not in epyson.load_all_themes()

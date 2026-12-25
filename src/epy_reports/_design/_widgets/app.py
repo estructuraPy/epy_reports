@@ -1807,7 +1807,12 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                 target = target.with_suffix(".pdf")
             self.statusBar().showMessage(i18n.tr("Exporting PDF..."), 0)
             try:
-                tab.export_pdf(target, self._on_pdf_done)
+                tab.export_pdf(
+                    target,
+                    lambda path, ok: self._on_pdf_done(
+                        path, ok, tab.export_error
+                    ),
+                )
             except (FileNotFoundError, ValueError) as exc:
                 # A cover or annex the document declares and the disk
                 # does not have. The generic "failed to write" below
@@ -1827,7 +1832,9 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
             if not started:
                 self._exports_in_flight -= 1
 
-    def _on_pdf_done(self, path: Path, ok: bool) -> None:
+    def _on_pdf_done(
+        self, path: Path, ok: bool, detail: str = ""
+    ) -> None:
         """Report the result of an asynchronous PDF export."""
         try:
             if ok:
@@ -1839,7 +1846,8 @@ class MarkdownWindow(EditorWindowMixin, QMainWindow):
                 QMessageBox.warning(
                     self,
                     APP_NAME,
-                    i18n.tr("Failed to write PDF:\n{path}").format(path=path),
+                    i18n.tr("Failed to write PDF:\n{path}").format(path=path)
+                    + (f"\n\n{detail}" if detail else ""),
                 )
         finally:
             self._exports_in_flight -= 1

@@ -175,7 +175,7 @@ def test_to_pdf_forwards_source_theme_and_page_chrome(tmp_path: Path):
     assert kwargs["page_bg"] == report._theme().css_vars.get("bg", "")
     assert kwargs["timeout_ms"] == 1234
     assert kwargs["language"] == "es"
-    assert kwargs["sheet_mm"] == (215.9, 279.4)
+    assert kwargs["page_data"]["sheet_mm"] == (215.9, 279.4)
     chrome = kwargs["page_chrome"]
     assert "@page" in chrome and "ESP-001" in chrome
 

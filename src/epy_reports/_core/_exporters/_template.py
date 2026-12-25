@@ -39,9 +39,31 @@ _PAGEDJS_RUNNER = """
     });
     section.remove();
   }
+  // A table continued on the next page repeats its header row; Paged.js
+  // rebuilds only the ancestors of the rows it carries over.
+  function repeatTableHeaders() {
+    if (!window.Paged) return;
+    window.Paged.registerHandlers(class extends window.Paged.Handler {
+      renderNode(node) {
+        if (!node || node.nodeType !== 1) return;
+        var table = node.closest('table[data-split-from]');
+        if (!table || table.querySelector(':scope > thead')) return;
+        var head = this.chunker.source.querySelector(
+          '[data-ref="' + table.dataset.ref + '"] > thead');
+        if (!head) return;
+        var copy = head.cloneNode(true);
+        copy.removeAttribute('data-ref');
+        copy.querySelectorAll('[data-ref]').forEach(function (e) {
+          e.removeAttribute('data-ref');
+        });
+        table.insertBefore(copy, table.querySelector(':scope > tbody'));
+      }
+    });
+  }
   function run() {
     setupFootnotes();
     if (!window.PagedPolyfill) { window._paged_done = true; return; }
+    repeatTableHeaders();
     window.PagedPolyfill.preview().then(function () {
       window._paged_done = true;
     }).catch(function () { window._paged_done = true; });

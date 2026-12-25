@@ -89,12 +89,24 @@ class Report:
             ValueError: ``level`` is not a report level.
             BackendUnavailableError: ``epy_analysis`` cannot be reached.
         """
+        from epy_export.epy_suite_connect import (  # noqa: PLC0415
+            page_text_block,
+        )
+
         from epy_reports.epy_suite_connect._adapters.analysis_bridge import (  # noqa: PLC0415
             trace_markdown,
         )
 
+        text_width_mm, font_size_pt, _ = page_text_block(
+            theme or _first_theme_id(), page_format
+        )
         source = trace_markdown(
-            traces_file, level, language=language, unit_system=unit_system
+            traces_file,
+            level,
+            language=language,
+            unit_system=unit_system,
+            text_width_mm=text_width_mm,
+            font_size_pt=font_size_pt,
         )
         return cls(
             f"# {title}\n\n{source}",
@@ -195,7 +207,7 @@ class Report:
         """
         from epy_export.epy_suite_connect import (  # noqa: PLC0415
             page_chrome_css,
-            page_sheet_mm,
+            page_chrome_data,
         )
 
         from epy_reports._core._exporters._export_pdf import (  # noqa: PLC0415
@@ -212,7 +224,12 @@ class Report:
             base_dir=self.base_dir,
             theme_css=self._theme_css(),
             page_chrome=chrome,
-            sheet_mm=page_sheet_mm(self.theme_id, self.page_format),
+            page_data=page_chrome_data(
+                self.theme_id,
+                self.page_format,
+                language=language,
+                fields=fields,
+            ),
             language=language,
             page_bg=self._theme().css_vars.get("bg", ""),
             timeout_ms=timeout_ms,

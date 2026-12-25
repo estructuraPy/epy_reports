@@ -50,6 +50,8 @@ def trace_markdown(
     *,
     language: str,
     unit_system: str,
+    text_width_mm: float,
+    font_size_pt: float,
 ) -> str:
     """Return the Markdown of every stored trace of a file at one level.
 
@@ -58,6 +60,9 @@ def trace_markdown(
         level: ``basic``, ``expanded`` or ``step_by_step``.
         language: ``es`` or ``en``.
         unit_system: The unit system the results are shown in.
+        text_width_mm: The text width of the page layout the report prints
+            on; a hand calculation breaks its lines to it.
+        font_size_pt: The body size of that layout.
 
     Returns:
         The traces in file order, each under its catalogue title.
@@ -78,14 +83,22 @@ def trace_markdown(
     )
     traces = door.read_traces_file(traces_file)
     if level == HAND_LEVEL:
-        return _hand_markdown(door, traces, edition)
+        return _hand_markdown(
+            door, traces, edition, text_width_mm, font_size_pt
+        )
     emitted = door.emit_trace_entries(
         traces, edition, door.epy_units_presenter(unit_system)
     )
     return "\n".join(emitted.values())
 
 
-def _hand_markdown(door: Any, traces: dict[str, Any], edition: Any) -> str:
+def _hand_markdown(
+    door: Any,
+    traces: dict[str, Any],
+    edition: Any,
+    text_width_mm: float,
+    font_size_pt: float,
+) -> str:
     """Return every step the edition selects, printed as a hand calculation.
 
     The rule of selection is the door's own: a trace with no catalogue holds
@@ -100,6 +113,7 @@ def _hand_markdown(door: Any, traces: dict[str, Any], edition: Any) -> str:
             falls back to another writer.
     """
     hand = load_backend(HAND_DOOR, why="print the steps as hand calculations")
+    width = hand.TextWidth(text_width_mm, font_size_pt)
     language = edition.language
     parts: list[str] = []
     for trace in traces.values():
@@ -114,7 +128,7 @@ def _hand_markdown(door: Any, traces: dict[str, Any], edition: Any) -> str:
             blocks.append(
                 hand.render_trace_step(
                     step.to_record(), language, unit_map={}
-                ).to_markdown()
+                ).to_markdown(width)
             )
         parts.append("\n".join(blocks))
     return "\n".join(parts)
@@ -128,6 +142,8 @@ def memo_markdown(
     element_kind: str,
     standard_id: str,
     library: str,
+    text_width_mm: float,
+    font_size_pt: float,
 ) -> str:
     """Return the calculation memo of every trace that carries checks.
 
@@ -142,6 +158,8 @@ def memo_markdown(
         element_kind: The kind of element the traces are about.
         standard_id: The standard the checks were made under.
         library: The library that produced the traces.
+        text_width_mm: The text width of the page layout the memo prints on.
+        font_size_pt: The body size of that layout.
 
     Returns:
         One memo per trace that has check steps, in file order.
@@ -162,7 +180,9 @@ def memo_markdown(
                 f"Trace {element_id!r} has check steps without demand, "
                 f"capacity and DCR: {list(gaps)}."
             )
-        checks = _memo_checks(trace_door, docs, trace, language)
+        checks = _memo_checks(
+            trace_door, docs, trace, language, text_width_mm, font_size_pt
+        )
         if not checks:
             continue
         memo = docs.CalcMemo(
@@ -178,7 +198,12 @@ def memo_markdown(
 
 
 def _memo_checks(
-    trace_door: Any, docs: Any, trace: Any, language: str
+    trace_door: Any,
+    docs: Any,
+    trace: Any,
+    language: str,
+    text_width_mm: float,
+    font_size_pt: float,
 ) -> list[Any]:
     """Return the memo checks of the check steps of one trace.
 
@@ -210,7 +235,7 @@ def _memo_checks(
         # rendered trace may be dimensionless (an interaction ratio).
         calc_markdown = hand.render_trace_check(
             step.to_record(), language, unit_map={}
-        ).to_markdown()
+        ).to_markdown(hand.TextWidth(text_width_mm, font_size_pt))
         checks.append(
             docs.MemoCheck(
                 name=name,

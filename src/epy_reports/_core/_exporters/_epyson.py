@@ -141,12 +141,10 @@ def user_themes_dir() -> Path:
 
     Lives under ``QStandardPaths.AppConfigLocation`` so custom themes
     persist across sessions and are writable even from the frozen build
-    (the bundled ``_config/_layouts`` are read-only). ``load_all_themes``
-    calls this at MODULE IMPORT time (``themes.py``'s ``THEMES =
-    load_all_themes()``), so it must survive a broken or absent Qt runtime:
-    the shared catalogue falls back to the operating system's own
-    configuration folder when PySide6 cannot be imported (headless
-    ``render_markdown``).
+    (the bundled ``_config/_layouts`` are read-only).
+
+    Raises:
+        RuntimeError: Naming the ``qt`` extra, when PySide6 is not installed.
     """
     return _CATALOGUE.directory()
 
@@ -196,13 +194,19 @@ def delete_user_theme(theme_id: str) -> None:
 # ------------------------------------------------------- catalogue
 
 
-def load_all_themes() -> dict[str, Theme]:
-    """Return every theme, keyed by id (the identities + user themes)."""
-    identities = {
+def load_identity_themes() -> dict[str, Theme]:
+    """Return the themes of the identities ePy Docs publishes, keyed by id."""
+    return {
         layout_id: theme_from_identity(docs_bridge.load_identity(layout_id))
         for layout_id in docs_bridge.list_layouts()
     }
-    return merge_user_themes(identities, read_user_themes(), theme_from_user)
+
+
+def load_all_themes() -> dict[str, Theme]:
+    """Return every theme, keyed by id (the identities + user themes)."""
+    return merge_user_themes(
+        load_identity_themes(), read_user_themes(), theme_from_user
+    )
 
 
 # ----------------------------------------------------- application

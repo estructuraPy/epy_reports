@@ -19,7 +19,7 @@ from epy_export.epy_suite_connect import (
 from epy_export.epy_suite_connect import (
     save_template as _tpl_save_template,
 )
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QUrl
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from epy_reports._core import _translations as i18n
@@ -3441,6 +3441,9 @@ def test_closing_the_window_leaves_no_preview_directory(window, qapp):
     for index in range(window.tabs.count()):
         window.tabs.widget(index)._dirty = False
     assert window.close()
+    # A folder the engine still held is removed by the view's destroyed
+    # hook, so the views queued by ``deleteLater`` are destroyed first.
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     qapp.processEvents()
     assert not folder.exists()
 

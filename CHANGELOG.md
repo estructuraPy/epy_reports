@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A PDF with anything crossing its page box is refused, naming page, element and
+  overshoot; wide equations and tables are first scaled down to the layout's
+  smallest legible size, and table headers repeat on every page.
+- Hand calculations are set to the page's text width: `trace_markdown` and
+  `memo_markdown` require `text_width_mm` and `font_size_pt`.
 - A calc memo builds each check with the hand calculation that epy_hand rendered,
   so a dimensionless check (an interaction ratio) reaches the memo instead of being
   refused for having no unit. The real-kernel memo tests read the timber fire check

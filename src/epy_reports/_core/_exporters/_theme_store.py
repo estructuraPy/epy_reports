@@ -40,7 +40,7 @@ class ReportsThemeStore:
 
     def ids(self) -> list[str]:
         """Return the identities, then the custom themes."""
-        return list(themes.THEMES)
+        return list(themes.reload())
 
     def fallback_id(self) -> str:
         """Return the first identity ePy Docs publishes."""

@@ -91,6 +91,10 @@ class _FakePage:
         if expr == "window._paged_done === true":
             self._paged_done_polls += 1
             value = self._paged_done_polls >= 2
+        elif "scaled" in expr:
+            value = 0
+        elif "JSON.stringify" in expr:
+            value = '{"pages": 1, "found": []}'
         else:
             value = True
         QTimer.singleShot(5, lambda: callback(value))
@@ -154,10 +158,17 @@ _PNG_BYTES = base64.b64decode(
 )
 
 
+_PAGE_DATA = {
+    "sheet_mm": (215.9, 279.4),
+    "margins_mm": (25.0, 25.0, 25.0, 25.0),
+    "two_sided": False,
+    "min_font_pt": 6.0,
+}
+
 _render = functools.partial(
     render_report_pdf,
     page_chrome="@page { size: 215.9mm 279.4mm; margin: 25mm; }\n",
-    sheet_mm=(215.9, 279.4),
+    page_data=_PAGE_DATA,
     language="es",
 )
 
@@ -431,7 +442,10 @@ _EXPORT_PROBE = (
     "out = Path(sys.argv[1])\n"
     "render_report_pdf('# Hello\\n\\nBody.\\n', out, base_dir=None,\n"
     "                  theme_css='', page_chrome='@page { size: letter; }',\n"
-    "                  sheet_mm=(215.9, 279.4), language='es')\n"
+    "                  page_data={'sheet_mm': (215.9, 279.4),\n"
+    "                             'margins_mm': (25.0, 25.0, 25.0, 25.0),\n"
+    "                             'two_sided': False, 'min_font_pt': 6.0},\n"
+    "                  language='es')\n"
     "assert out.is_file()\n"
 )
 

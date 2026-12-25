@@ -60,6 +60,7 @@ try:
         add_page_background,
         add_watermark,
         extract_anchor_pages,
+        page_text_block,
     )
     from epy_reports._core._exporters._snippets import (
         parse_front_matter,
@@ -81,6 +82,7 @@ except ImportError:
         add_page_background,
         add_watermark,
         extract_anchor_pages,
+        page_text_block,
     )
     from epy_reports._core._exporters._snippets import (
         parse_front_matter,
@@ -356,6 +358,10 @@ class ThemeExporter:
             has_cover = str(self.meta.get("cover", "")).lower() in ("true", "yes", "1")
             overlay_start = max(self._first_content_page, 2 if has_cover else 1)
             watermark = str(self.meta.get("watermark", "") or "").strip()
+            min_font_pt = page_text_block(
+                self.theme_id,
+                normalize_page_size(self.meta.get("page-size")),
+            )[2]
             try:
                 if watermark and (ROOT / watermark).is_file():
                     add_watermark(self.pdf_path, ROOT / watermark)
@@ -364,6 +370,7 @@ class ThemeExporter:
                     add_header(
                         self.pdf_path, header_cells,
                         lang=lang, start_page=overlay_start,
+                        min_font_pt=min_font_pt,
                     )
                     print(f"  [{self.theme_id}] header stamped (from page {overlay_start})")
                 if footer_text or page_numbers_flag:
@@ -374,6 +381,7 @@ class ThemeExporter:
                         lang=lang,
                         start_page=overlay_start,
                         segments=self._segments,
+                        min_font_pt=min_font_pt,
                     )
                     label = (
                         "sectioned" if self._segments

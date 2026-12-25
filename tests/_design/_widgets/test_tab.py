@@ -39,7 +39,12 @@ def qapp():
 
 
 _CHROME_STUB = "@page { size: 215.9mm 279.4mm; margin: 25mm; }\n"
-_SHEET_STUB = (215.9, 279.4)
+_PAGE_STUB = {
+    "sheet_mm": (215.9, 279.4),
+    "margins_mm": (0.0, 0.0, 0.0, 0.0),
+    "two_sided": False,
+    "min_font_pt": 6.0,
+}
 
 
 @pytest.fixture
@@ -51,7 +56,7 @@ def tab(qapp):
     # flow around it, so the chrome is a fixed sheet. The real reader is
     # exercised by the ``_page_chrome`` tests below.
     t._page_chrome = lambda meta: (
-        _CHROME_STUB, _SHEET_STUB, "es"
+        _CHROME_STUB, _PAGE_STUB, "es"
     )
     try:
         yield t
@@ -988,9 +993,9 @@ _FIELDS = {
 
 def test_page_chrome_is_read_from_the_owner(tab):
     tab.set_page_identity("corporate", "report")
-    chrome, sheet, language = MarkdownTab._page_chrome(tab, _FIELDS)
+    chrome, page, language = MarkdownTab._page_chrome(tab, _FIELDS)
     assert "ESP-001" in chrome and "@page" in chrome
-    assert sheet == (215.9, 279.4) and language == "es"
+    assert page["sheet_mm"] == (215.9, 279.4) and language == "es"
 
 
 def test_page_chrome_refuses_a_window_without_identity(tab):
@@ -1206,6 +1211,10 @@ class _FakeTabPage:
         if expr == "window._paged_done === true":
             self._paged_done_polls += 1
             value = self._paged_done_polls >= self._paged_done_after
+        elif "scaled" in expr:
+            value = 0
+        elif "JSON.stringify" in expr:
+            value = '{"pages": 1, "found": []}'
         else:
             value = True
         QTimer.singleShot(5, lambda: callback(value))

@@ -6,8 +6,9 @@ import contextlib
 import re
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 from epy_export import epy_suite_connect as export_door
 from epy_export.epy_suite_connect import (
@@ -16,15 +17,18 @@ from epy_export.epy_suite_connect import (
     Label,
     PreviewView,
     diagram_owner,
+    dom_fit_script,
+    dom_overflow_script,
     find_labels,
     image_markdown,
     is_truthy,
     next_label_suffix,
     page_chrome_css,
-    page_sheet_mm,
+    page_chrome_data,
     parse_front_matter,
     parse_header_cells,
     primary_placeholder,
+    require_dom_fits,
     set_metadata_field,
     snippet_template,
 )
@@ -59,6 +63,10 @@ from PySide6.QtWidgets import (
 from epy_reports._core import _translations as i18n
 from epy_reports._core._exporters._attachments import resolve_pdf_attachments
 from epy_reports._core._exporters._diagrams import diagram_identity
+from epy_reports._core._exporters._export_pdf import (
+    PAGE_BOX,
+    check_printed_pages,
+)
 from epy_reports._core._exporters._renderer import (
     append_annex_section,
     inject_page_numbers,
@@ -146,6 +154,8 @@ class MarkdownTab(EditorTabMixin, QWidget):
         self._page_identity: tuple[str, str] | None = None
         self._paged = False
         self._preview_tmp_dir: Path | None = None
+        self.export_error = ""
+        """Why the last PDF export failed, empty when it did not."""
         self._preview_tmp_finalizer = None
 
         self.editor = QPlainTextEdit(self)
@@ -288,8 +298,8 @@ class MarkdownTab(EditorTabMixin, QWidget):
 
     def _page_chrome(
         self, meta: dict[str, str]
-    ) -> tuple[str, tuple[float, float], str]:
-        """Return the chrome, the sheet and the language of the export.
+    ) -> tuple[str, Mapping[str, Any], str]:
+        """Return the chrome, the page and the language of the export.
 
         The running header and footer read their fields from the document's
         front matter; nothing is defaulted.
@@ -298,7 +308,7 @@ class MarkdownTab(EditorTabMixin, QWidget):
             meta: The front matter of the document.
 
         Returns:
-            ``(page_chrome, sheet_mm, language)``.
+            ``(page_chrome, page_data, language)``.
 
         Raises:
             ValueError: The identity was not set, the front matter has no
@@ -310,14 +320,14 @@ class MarkdownTab(EditorTabMixin, QWidget):
             raise ValueError("a PDF export needs 'lang' in the front matter")
         identity_id, page_format = self._page_identity
         language = meta["lang"]
+        fields = {k: v for k, v in meta.items() if v.strip()}
         return (
             page_chrome_css(
-                identity_id,
-                page_format,
-                language=language,
-                fields={k: v for k, v in meta.items() if v.strip()},
+                identity_id, page_format, language=language, fields=fields
             ),
-            page_sheet_mm(identity_id, page_format),
+            page_chrome_data(
+                identity_id, page_format, language=language, fields=fields
+            ),
             language,
         )
 
@@ -387,7 +397,8 @@ class MarkdownTab(EditorTabMixin, QWidget):
         meta = parse_front_matter(text)
         footer_text = meta.get("footer", "")
         page_numbers = is_truthy(meta.get("page-numbers"))
-        page_chrome, sheet_mm, lang = self._page_chrome(meta)
+        page_chrome, page_data, lang = self._page_chrome(meta)
+        self.export_error = ""
         header_cells = parse_header_cells(meta.get("header"))
         has_cover = is_truthy(meta.get("cover"))
 
@@ -459,6 +470,9 @@ class MarkdownTab(EditorTabMixin, QWidget):
             result_ok = ok
             try:
                 if ok:
+                    check_printed_pages(
+                        tmp_pdf, page_data, has_cover=has_cover
+                    )
                     # The stamping is epy_export's; the local
                     # `_core._pdf_footer` this used to name has not
                     # existed since the extraction, and every PDF export
@@ -482,6 +496,7 @@ class MarkdownTab(EditorTabMixin, QWidget):
                     if any(header_cells):
                         _pdf_footer.add_header(
                             tmp_pdf, header_cells,
+                            min_font_pt=page_data["min_font_pt"],
                             lang=lang, start_page=start_page,
                         )
                     if footer_text or page_numbers:
@@ -489,6 +504,7 @@ class MarkdownTab(EditorTabMixin, QWidget):
                             tmp_pdf,
                             footer_text,
                             page_numbers=page_numbers,
+                            min_font_pt=page_data["min_font_pt"],
                             lang=lang,
                             start_page=start_page,
                             segments=segments,
@@ -522,8 +538,9 @@ class MarkdownTab(EditorTabMixin, QWidget):
                         _pdf_footer.prepend_pdf(tmp_pdf, cover_pdf)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.move(str(tmp_pdf), str(target))
-            except (OSError, RuntimeError):
+            except (OSError, RuntimeError) as exc:
                 result_ok = False
+                self.export_error = str(exc)
             finally:
                 shutil.rmtree(tmp_dir, ignore_errors=True)
                 # Always restore the user's live preview (re-applying
@@ -537,14 +554,17 @@ class MarkdownTab(EditorTabMixin, QWidget):
             html_file = tmp_dir / f"{out_pdf.stem}.html"
             html_file.write_text(html, encoding="utf-8")
 
-            def do_print() -> None:
+            def print_page() -> None:
                 self.view.page().pdfPrintingFinished.connect(
                     lambda _p, ok: after(ok),
                     Qt.ConnectionType.SingleShotConnection,
                 )
                 self.view.page().printToPdf(
-                    str(out_pdf), self._page_layout(sheet_mm)
+                    str(out_pdf), self._page_layout(page_data["sheet_mm"])
                 )
+
+            def do_print() -> None:
+                self._fit_and_check(page_data, str(target), print_page, after)
 
             def on_loaded(ok: bool) -> None:
                 if not ok:
@@ -611,6 +631,34 @@ class MarkdownTab(EditorTabMixin, QWidget):
                 finalize(True, 2 if has_cover else 1, segments)
 
         load_and_print(export_html, pass1_pdf, after_pass1)
+
+    def _fit_and_check(
+        self,
+        page_data: Mapping[str, Any],
+        source: str,
+        then: Callable[[], None],
+        refused: Callable[[bool], None],
+    ) -> None:
+        """Fit the paginated pages, then print them or refuse the export."""
+        page = self.view.page()
+
+        def check(answer: object) -> None:
+            try:
+                require_dom_fits(
+                    lambda _script: answer, PAGE_BOX, source=source
+                )
+            except RuntimeError as exc:
+                self.export_error = str(exc)
+                refused(False)
+                return
+            then()
+
+        def measure(_scaled: object) -> None:
+            page.runJavaScript(dom_overflow_script(PAGE_BOX), check)
+
+        page.runJavaScript(
+            dom_fit_script(PAGE_BOX, page_data["min_font_pt"]), measure
+        )
 
     @staticmethod
     def _page_layout(sheet_mm: tuple[float, float]) -> QPageLayout:

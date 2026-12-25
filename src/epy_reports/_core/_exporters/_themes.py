@@ -25,6 +25,7 @@ from epy_reports._core._exporters._epyson import (
     apply_palette,
     delete_user_theme,
     load_all_themes,
+    load_identity_themes,
     qss_for,
     read_user_themes,
     save_user_theme,
@@ -39,7 +40,10 @@ class ThemeNotFoundError(KeyError):
     """Raised when a theme id names nothing in the catalogue."""
 
 
-THEMES: dict[str, Theme] = load_all_themes()
+THEMES: dict[str, Theme] = load_identity_themes()
+"""The identities at import; :func:`reload` adds the user's own themes,
+which live under the configuration folder of the Qt application and so are
+read only when one of them is asked for or listed."""
 
 
 def reload() -> dict[str, Theme]:
@@ -67,9 +71,14 @@ def first_id() -> str:
 def get(theme_id: str) -> Theme:
     """Return the theme registered under ``theme_id``.
 
+    An id that is no identity is looked up among the user's themes, which
+    needs the ``qt`` extra.
+
     Raises:
         ThemeNotFoundError: Naming the id and the ids that exist.
     """
+    if theme_id not in THEMES:
+        reload()
     if theme_id not in THEMES:
         raise ThemeNotFoundError(
             f"unknown theme {theme_id!r}; the catalogue has {list(THEMES)}"

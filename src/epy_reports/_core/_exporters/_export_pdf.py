@@ -14,13 +14,51 @@ PySide6; the Qt import is deferred to call time.
 from __future__ import annotations
 
 import tempfile
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 from epy_export.epy_suite_connect import (
+    fit_dom_elements,
     is_truthy,
     parse_front_matter,
     parse_header_cells,
+    require_dom_fits,
+    require_pdf_fits,
 )
+
+PAGE_BOX = ".pagedjs_page_content"
+"""The area of a paginated page that the document's content must stay in."""
+
+
+def fit_and_check_pages(
+    evaluate: Callable[[str], object],
+    page_data: Mapping[str, Any],
+    source: str,
+) -> None:
+    """Scale what is too wide on the paginated pages, then refuse the rest.
+
+    Raises:
+        LayoutOverflowError: Naming page, element and overshoot.
+    """
+    fit_dom_elements(evaluate, PAGE_BOX, min_font_pt=page_data["min_font_pt"])
+    require_dom_fits(evaluate, PAGE_BOX, source=source)
+
+
+def check_printed_pages(
+    pdf_path: Path, page_data: Mapping[str, Any], *, has_cover: bool
+) -> None:
+    """Refuse a printed body that leaves the margins of its identity.
+
+    Raises:
+        LayoutOverflowError: Naming page, element and overshoot.
+    """
+    require_pdf_fits(
+        pdf_path,
+        margins_mm=page_data["margins_mm"],
+        two_sided=page_data["two_sided"],
+        bleed_pages=(1,) if has_cover else (),
+    )
 
 
 def render_report_pdf(
@@ -30,7 +68,7 @@ def render_report_pdf(
     base_dir: Path | None,
     theme_css: str,
     page_chrome: str,
-    sheet_mm: tuple[float, float],
+    page_data: Mapping[str, Any],
     language: str,
     page_bg: str = "",
     timeout_ms: int = 60000,
@@ -47,7 +85,7 @@ def render_report_pdf(
 
     The sheet, the margins, the running header and footer, the page breaks
     and the caption sides come from the identity (``page_chrome`` and
-    ``sheet_mm``, both read from the owner); the front matter ``page-size``
+    ``page_data``, both read from the owner); the front matter ``page-size``
     and ``margin`` keys do not drive this export.
 
     A ``cover-pdf`` declared in the front matter is joined at the front
@@ -61,7 +99,8 @@ def render_report_pdf(
         base_dir: Directory the document's relative paths resolve from.
         theme_css: The document CSS of the identity.
         page_chrome: ``epy_export``'s ``page_chrome_css`` of the identity.
-        sheet_mm: The sheet ``(width, height)`` the owner declares.
+        page_data: ``epy_export``'s ``page_chrome_data`` of the identity:
+            sheet, margins and smallest legible size.
         language: ``es`` or ``en``, the language of the stamped fixed words.
         page_bg: The page background colour painted edge to edge.
         timeout_ms: Per-pass Paged.js timeout.
@@ -71,6 +110,8 @@ def render_report_pdf(
             disk. Raised before rendering starts.
         ValueError: When either key is present and declares nothing.
         RuntimeError: When the Paged.js export does not complete.
+        LayoutOverflowError: When an element leaves the page. No PDF is
+            left behind.
     """
     import shutil  # noqa: PLC0415
 
@@ -83,6 +124,7 @@ def render_report_pdf(
         eval_js,
         pump,
         release_view,
+        remove_temp,
     )
     from PySide6.QtCore import (  # noqa: PLC0415
         QElapsedTimer,
@@ -126,7 +168,7 @@ def render_report_pdf(
     view.show()
 
     layout = QPageLayout(
-        QPageSize(QSizeF(*sheet_mm), QPageSize.Unit.Millimeter),
+        QPageSize(QSizeF(*page_data["sheet_mm"]), QPageSize.Unit.Millimeter),
         QPageLayout.Orientation.Portrait,
         QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter,
     )
@@ -150,6 +192,11 @@ def render_report_pdf(
         ) is not True and (timer.elapsed() < timeout_ms):
             pump(app, 150)
         pump(app, 200)
+        fit_and_check_pages(
+            lambda script: eval_js(app, view.page(), script),
+            page_data,
+            str(out_path),
+        )
         print_conn = view.page().pdfPrintingFinished.connect(
             lambda _p, ok: (
                 state.__setitem__("ok", ok),
@@ -161,7 +208,7 @@ def render_report_pdf(
             app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 30)
         view.loadFinished.disconnect(load_conn)
         view.page().pdfPrintingFinished.disconnect(print_conn)
-        tmp.unlink(missing_ok=True)
+        remove_temp(tmp, lambda ms: pump(app, ms))
         return bool(state["ok"]) and out_pdf.exists()
 
     pass1 = out_path.with_suffix(".pass1.pdf")
@@ -195,6 +242,11 @@ def render_report_pdf(
             shutil.copyfile(pass1, out_path)
             start_page = 2 if has_cover else 1
             segments = None
+        try:
+            check_printed_pages(out_path, page_data, has_cover=has_cover)
+        except Exception:
+            out_path.unlink()
+            raise
     finally:
         release_view(view)
         pass1.unlink(missing_ok=True)
@@ -223,13 +275,18 @@ def render_report_pdf(
         header_cells = parse_header_cells(meta.get("header"))
         if any(header_cells):
             _pdf_footer.add_header(
-                work, header_cells, lang=lang, start_page=start_page
+                work,
+                header_cells,
+                min_font_pt=page_data["min_font_pt"],
+                lang=lang,
+                start_page=start_page,
             )
         footer_text = meta.get("footer", "")
         page_numbers = is_truthy(meta.get("page-numbers"))
         if footer_text or page_numbers:
             _pdf_footer.add_footer(
                 work, footer_text, page_numbers=page_numbers,
+                min_font_pt=page_data["min_font_pt"],
                 lang=lang, start_page=start_page, segments=segments,
             )
         _pdf_footer.add_metadata(
