@@ -12,7 +12,7 @@ available in English (`newmark.md`) and Spanish (`newmark_es.md`). It uses:
 - Quarto cross-references — `@sec-`, `@fig-`, `@eq-` — numbered and linked in
   the preview and every export, no Quarto install required
 - Titled callouts (`callout-important`, `callout-note`)
-- Figures with captions and width (`{#fig-portrait width=40%}`), including SVG
+- Figures with captions and width (`{#fig-sdof width=70%}`), including SVG
 - Tables with captions
 - Display equations (the Newmark-β time-integration method) typeset by MathJax
 - An interactive Plotly figure (`{.plotly fallback=figs/drift.png}`), a
@@ -26,7 +26,7 @@ available in English (`newmark.md`) and Spanish (`newmark_es.md`). It uses:
 | `newmark.md` | The source document (English) |
 | `newmark_es.md` | The same document in Spanish |
 | `newmark.bib` | BibTeX bibliography |
-| `newmark_portrait.jpg`, `sdof.svg`, `beta_assumptions.svg` | Figures |
+| `sdof.svg`, `beta_assumptions.svg` | Figures |
 | `figs/drift.png` | Static fallback for the interactive Plotly figure (PDF/DOCX export) |
 | `render_all_themes.py` | Renders the document once per theme to HTML + PDF, in both languages |
 

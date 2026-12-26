@@ -80,9 +80,7 @@ La integración temporal del método β y el espectro de respuesta de @newmarkHa
 # Vida y formación {#sec-formacion}
 
 
-![Nathan M. Newmark (1910–1981). Retrato del archivo de la Universidad de Illinois Urbana-Champaign. Fuente: Wikimedia Commons.](newmark_portrait.jpg){#fig-portrait width=40%}
-
-El hombre del retrato de @fig-portrait nació el 22 de septiembre de 1910 en Plainfield, Nueva Jersey, hijo de Abraham S. Newmark y Mollie Nathanson [@hall1991memoir]. Su talento matemático se manifestó temprano: a los 19 años ya había terminado su licenciatura en ingeniería civil en la Universidad de Rutgers (1930), con múltiples honores y premios especiales que lo ubicaron como el mejor de su promoción.
+Newmark nació el 22 de septiembre de 1910 en Plainfield, Nueva Jersey, hijo de Abraham S. Newmark y Mollie Nathanson [@hall1991memoir]. Su talento matemático se manifestó temprano: a los 19 años ya había terminado su licenciatura en ingeniería civil en la Universidad de Rutgers (1930), con múltiples honores y premios especiales que lo ubicaron como el mejor de su promoción.
 
 Su madurez técnica se consolidó en la Universidad de Illinois en Urbana-Champaign (UIUC), bajo la tutela de tres figuras legendarias: **Hardy Cross** (autor del método de distribución de momentos), **Harold M. Westergaard** y **Frank E. Richart** [@hall1991memoir]. Obtuvo su maestría en 1932 y el doctorado en 1934, ambos en Urbana. Su ascenso fue meteórico: en 1943, a los 33 años, fue nombrado *Research Professor* **saltándose el rango intermedio de profesor asociado** — un hito administrativo casi inaudito en la academia estadounidense.
 

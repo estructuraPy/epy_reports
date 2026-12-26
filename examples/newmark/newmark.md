@@ -77,9 +77,7 @@ The time integration of the beta method and the response spectra of @newmarkHall
 # Life and Education {#sec-formacion}
 
 
-![Nathan M. Newmark (1910–1981). Portrait from the University of Illinois Urbana-Champaign archives. Source: Wikimedia Commons.](newmark_portrait.jpg){#fig-portrait width=40%}
-
-The man in the portrait of @fig-portrait was born on September 22, 1910, in Plainfield, New Jersey, the son of Abraham S. Newmark and Mollie Nathanson [@hall1991memoir]. His mathematical talent manifested early: by the age of 19 he had already completed his bachelor's degree in civil engineering at Rutgers University (1930), earning multiple honors and special prizes that placed him at the top of his graduating class.
+Newmark was born on September 22, 1910, in Plainfield, New Jersey, the son of Abraham S. Newmark and Mollie Nathanson [@hall1991memoir]. His mathematical talent manifested early: by the age of 19 he had already completed his bachelor's degree in civil engineering at Rutgers University (1930), earning multiple honors and special prizes that placed him at the top of his graduating class.
 
 His technical maturity was consolidated at the University of Illinois at Urbana-Champaign (UIUC), under the mentorship of three legendary figures: **Hardy Cross** (originator of the moment distribution method), **Harold M. Westergaard**, and **Frank E. Richart** [@hall1991memoir]. He earned his master's degree in 1932 and his doctorate in 1934, both at Urbana. His rise was meteoric: in 1943, at age 33, he was appointed *Research Professor* **bypassing the intermediate rank of associate professor** — an administrative milestone virtually unheard of in American academia.
 
