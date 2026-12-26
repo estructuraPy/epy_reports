@@ -39,10 +39,26 @@ _PAGEDJS_RUNNER = """
     });
     section.remove();
   }
-  // A table continued on the next page repeats its header row; Paged.js
-  // rebuilds only the ancestors of the rows it carries over.
-  function repeatTableHeaders() {
+  // Tables across pages: a continuation repeats its header row (Paged.js
+  // rebuilds only the ancestors of the rows it carries over), and a row that
+  // crosses the foot of the page moves whole to the next one (Paged.js looks
+  // at where a box starts, so it kept or dropped such a row).
+  function keepTableRows() {
     if (!window.Paged) return;
+    function crosses(row, bounds) {
+      return Array.prototype.some.call(row.getClientRects(), function (r) {
+        return r.left >= bounds.right || r.bottom > bounds.bottom + 0.5;
+      });
+    }
+    function startsPage(node, wrapper) {
+      for (; node && node !== wrapper; node = node.parentNode) {
+        var before = node.previousSibling;
+        for (; before; before = before.previousSibling) {
+          if (before.nodeType === 1 || before.textContent.trim()) return false;
+        }
+      }
+      return true;
+    }
     window.Paged.registerHandlers(class extends window.Paged.Handler {
       renderNode(node) {
         if (!node || node.nodeType !== 1) return;
@@ -58,12 +74,37 @@ _PAGEDJS_RUNNER = """
         });
         table.insertBefore(copy, table.querySelector(':scope > tbody'));
       }
+      onOverflow(overflow, wrapper, bounds) {
+        var row = Array.prototype.find.call(
+          wrapper.querySelectorAll('tbody > tr'),
+          function (tr) { return crosses(tr, bounds); });
+        if (!row) return;
+        var cut = row;
+        if (!row.previousElementSibling) {
+          // The first row takes its header and its table with it; a row
+          // taller than a whole page stays and the page guard names it.
+          cut = row.closest('table');
+          while (cut.parentNode !== wrapper
+              && cut.parentNode.firstElementChild === cut
+              && cut.parentNode.classList.contains('table-wrap')) {
+            cut = cut.parentNode;
+          }
+          if (startsPage(cut, wrapper)) return;
+        }
+        var range = document.createRange();
+        range.selectNode(cut);
+        // Keep the break Paged.js found when it comes before this row.
+        if (overflow && overflow.compareBoundaryPoints(
+            Range.START_TO_START, range) <= 0) return;
+        range.setEndAfter(wrapper.lastChild);
+        return range;
+      }
     });
   }
   function run() {
     setupFootnotes();
     if (!window.PagedPolyfill) { window._paged_done = true; return; }
-    repeatTableHeaders();
+    keepTableRows();
     window.PagedPolyfill.preview().then(function () {
       window._paged_done = true;
     }).catch(function () { window._paged_done = true; });

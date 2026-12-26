@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import functools
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -556,3 +557,74 @@ def test_the_scrollbar_detector_sees_chromium_scrollbars(tmp_path):
         shape.commit()
         doc.save(pdf)
     assert sorted(_scrollbar_drawings(pdf)) == [(0, "arrow"), (0, "track")]
+
+
+_TABLE_PROBE = (
+    "import sys\n"
+    "from pathlib import Path\n"
+    "from epy_reports import Report\n"
+    "source = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+    "fields = {key: 'probe' for key in ('title', 'author', 'chapter',\n"
+    "          'short_title', 'project_code', 'client')}\n"
+    "fields.update(language='en', revision='A', date='2026-12-18',\n"
+    "              version='0.1.0')\n"
+    "Report(source).to_pdf(Path(sys.argv[2]), language='en', fields=fields)\n"
+)
+
+
+def test_a_long_table_keeps_every_row_whole_under_its_header(tmp_path):
+    """Real WebEngine: rows of one to five lines across several pages are
+    all printed, each on one page, and each page repeats the header row."""
+    rows = []
+    for index in range(70):
+        cell = " ".join(
+            ["measured flexural demand against capacity"] * (1 + index % 5)
+        )
+        rows.append(f"| R{index:03d}a | {cell} R{index:03d}z | {index} |")
+    document = tmp_path / "table.md"
+    document.write_text(
+        "---\ntitle: Long table\n---\n\n## Table\n\nIntroduction.\n\n"
+        "| HDRID | Description | Value |\n|---|------------|---|\n"
+        + "\n".join(rows)
+        + "\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    package_src = str(Path(epy_reports.__file__).resolve().parents[1])
+    env["PYTHONPATH"] = os.pathsep.join(
+        p for p in (package_src, os.environ.get("PYTHONPATH", "")) if p
+    )
+    out = tmp_path / "table.pdf"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-X",
+            "utf8",
+            "-c",
+            _TABLE_PROBE,
+            str(document),
+            str(out),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert out.is_file(), proc.stderr[-2000:]
+    with fitz.open(out) as pdf:
+        pages = [str(page.get_text()) for page in pdf]
+
+    starts: dict[str, list[int]] = {}
+    ends: dict[str, list[int]] = {}
+    for number, text in enumerate(pages):
+        for key in re.findall(r"R(\d{3})a", text):
+            starts.setdefault(key, []).append(number)
+        for key in re.findall(r"R(\d{3})z", text):
+            ends.setdefault(key, []).append(number)
+        if re.search(r"R\d{3}[az]", text):
+            assert "HDRID" in text, f"page {number + 1} has no header row"
+    expected = [f"{index:03d}" for index in range(70)]
+    assert sorted(starts) == expected
+    assert starts == ends
+    assert all(len(found) == 1 for found in starts.values())
