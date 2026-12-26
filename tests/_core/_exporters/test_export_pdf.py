@@ -628,3 +628,21 @@ def test_a_long_table_keeps_every_row_whole_under_its_header(tmp_path):
     assert sorted(starts) == expected
     assert starts == ends
     assert all(len(found) == 1 for found in starts.values())
+
+
+def test_a_printed_page_past_its_margins_is_refused_and_removed(
+    qapp, tmp_path, monkeypatch
+):
+    from epy_export.epy_suite_connect import LayoutOverflowError
+
+    _install_fake_webview(monkeypatch, pages=1)
+    out = tmp_path / "out.pdf"
+    with pytest.raises(LayoutOverflowError, match="left"):
+        _render(
+            "# Title\n\nBody text.\n",
+            out,
+            base_dir=tmp_path,
+            theme_css="",
+            page_data={**_PAGE_DATA, "margins_mm": (25.0, 25.0, 30.0, 25.0)},
+        )
+    assert not out.exists()

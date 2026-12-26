@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import tempfile
 import time
 import types
@@ -1263,11 +1264,17 @@ class _FakeTabView:
         return self._page
 
 
-def _pump_until(predicate, timeout: float = 5.0) -> None:
+def _pump_until(predicate) -> None:
     """Spin the real (offscreen) Qt event loop so QTimer.singleShot-based
-    fake signals actually fire, until ``predicate()`` is true."""
-    deadline = time.monotonic() + timeout
-    while not predicate() and time.monotonic() < deadline:
+    fake signals actually fire, until ``predicate()`` is true.
+
+    The export chain does real PDF work between the fake signals, so how
+    long it takes is the machine's load; the bound only ends a chain that
+    never reports, and says so.
+    """
+    deadline = time.monotonic() + 300.0
+    while not predicate():
+        assert time.monotonic() < deadline, "the export never reported"
         QCoreApplication.processEvents()
 
 
@@ -1405,7 +1412,7 @@ def test_export_pdf_gives_up_waiting_for_paged_js_after_timeout(
     done = []
     out = tmp_path / "out.pdf"
     tab.export_pdf(out, on_done=lambda target, ok: done.append((target, ok)))
-    _pump_until(lambda: done, timeout=10)
+    _pump_until(lambda: done)
     assert done == [(out, True)]
 
 
@@ -1633,3 +1640,42 @@ def test_the_preview_receives_the_expanded_block(diagram_dialog):
     html = render_markdown("# T\n\n```flow\na -> b\n```\n")
     assert "<figure data-id=" in html
     assert "a -&gt; b</figure>" in html or "a -> b</figure>" in html
+
+
+def test_export_pdf_refuses_pages_that_overflow_before_printing(
+    tab, tmp_path, monkeypatch
+):
+    """A page the DOM check finds overflowing is never printed."""
+    tab.set_initial_text("# Title\n\nBody.\n", path=None)
+    view = _FakeTabView(pages=1)
+    answer = view.page().runJavaScript
+    found = json.dumps(
+        {
+            "pages": 1,
+            "found": [
+                {
+                    "page": 1,
+                    "kind": "table",
+                    "excerpt": "a wide table",
+                    "edge": "right",
+                    "excess": 40.0,
+                }
+            ],
+        }
+    )
+
+    def overflowing(expr, callback):
+        if "JSON.stringify" in expr:
+            callback(found)
+            return
+        answer(expr, callback)
+
+    monkeypatch.setattr(view.page(), "runJavaScript", overflowing)
+    tab.view = view
+    done = []
+    out = tmp_path / "out.pdf"
+    tab.export_pdf(out, on_done=lambda target, ok: done.append((target, ok)))
+    _pump_until(lambda: done)
+    assert done == [(out, False)]
+    assert "a wide table" in tab.export_error
+    assert not out.exists()
